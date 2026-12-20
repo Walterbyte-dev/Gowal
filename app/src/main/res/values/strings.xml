@@ -1,0 +1,4 @@
+<resources>
+    <string name="accessibility_service_label">Pilotage distant VisionPartage</string>
+    <string name="accessibility_service_description">Permet à un spectateur autorisé par l’utilisateur de toucher, balayer et saisir du texte pendant une session de partage explicitement démarrée. Les champs de mot de passe et les écrans système sensibles sont exclus.</string>
+</resources>

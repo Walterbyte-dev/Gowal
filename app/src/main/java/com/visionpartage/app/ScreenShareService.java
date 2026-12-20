@@ -10,12 +10,15 @@ import android.content.Intent;
 import android.media.projection.MediaProjection;
 import android.os.Build;
 import android.os.IBinder;
+import android.util.DisplayMetrics;
+import android.view.WindowManager;
 
 import androidx.annotation.Nullable;
 
 import org.json.JSONObject;
 import org.webrtc.DefaultVideoDecoderFactory;
 import org.webrtc.DefaultVideoEncoderFactory;
+import org.webrtc.DataChannel;
 import org.webrtc.EglBase;
 import org.webrtc.MediaConstraints;
 import org.webrtc.PeerConnection;
@@ -29,6 +32,8 @@ import org.webrtc.IceCandidate;
 import org.webrtc.SdpObserver;
 
 import java.util.Collections;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 
 public class ScreenShareService extends Service {
     public static final String ACTION_START = "com.visionpartage.action.START";
@@ -37,6 +42,7 @@ public class ScreenShareService extends Service {
     public static final String EXTRA_DATA = "data";
     public static final String EXTRA_SERVER = "server";
     public static final String EXTRA_ROOM = "room";
+    public static final String EXTRA_ALLOW_CONTROL = "allow_control";
 
     private static final String CHANNEL_ID = "visionpartage_share";
     private static final int NOTIFICATION_ID = 741;
@@ -48,6 +54,8 @@ public class ScreenShareService extends Service {
     private ScreenCapturerAndroid capturer;
     private SurfaceTextureHelper surfaceTextureHelper;
     private VideoSource videoSource;
+    private DataChannel remoteControlChannel;
+    private boolean allowRemoteControl;
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
@@ -64,6 +72,7 @@ public class ScreenShareService extends Service {
         Intent data = intent.getParcelableExtra(EXTRA_DATA);
         String server = intent.getStringExtra(EXTRA_SERVER);
         String room = intent.getStringExtra(EXTRA_ROOM);
+        allowRemoteControl = intent.getBooleanExtra(EXTRA_ALLOW_CONTROL, false);
         if (resultCode == 0 || data == null || server == null || room == null) {
             stopSelf();
             return START_NOT_STICKY;
@@ -94,7 +103,10 @@ public class ScreenShareService extends Service {
         });
         videoSource = peerConnectionFactory.createVideoSource(true);
         capturer.initialize(surfaceTextureHelper, this, videoSource.getCapturerObserver());
-        capturer.startCapture(1280, 720, 15);
+        WindowManager windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
+        DisplayMetrics displayMetrics = new DisplayMetrics();
+        windowManager.getDefaultDisplay().getRealMetrics(displayMetrics);
+        capturer.startCapture(displayMetrics.widthPixels, displayMetrics.heightPixels, 15);
 
         VideoTrack videoTrack = peerConnectionFactory.createVideoTrack("screen", videoSource);
         videoTrack.setEnabled(true);
@@ -123,6 +135,30 @@ public class ScreenShareService extends Service {
         if (peerConnection == null) {
             stopSelf();
             return;
+        }
+        if (allowRemoteControl) {
+            remoteControlChannel = peerConnection.createDataChannel(
+                "remote-control", new DataChannel.Init());
+            if (remoteControlChannel == null) {
+                stopSelf();
+                return;
+            }
+            remoteControlChannel.registerObserver(new DataChannel.Observer() {
+                @Override public void onBufferedAmountChange(long previousAmount) {}
+                @Override public void onStateChange() {}
+                @Override public void onMessage(DataChannel.Buffer buffer) {
+                    if (buffer.binary || buffer.data.remaining() > 4096) return;
+                    byte[] bytes = new byte[buffer.data.remaining()];
+                    buffer.data.get(bytes);
+                    try {
+                        JSONObject command = new JSONObject(
+                            new String(bytes, StandardCharsets.UTF_8));
+                        if (isAllowedControlCommand(command)) {
+                            RemoteControlAccessibilityService.performRemoteAction(command);
+                        }
+                    } catch (Exception ignored) {}
+                }
+            });
         }
         peerConnection.addTrack(videoTrack, Collections.singletonList("screen"));
 
@@ -166,6 +202,26 @@ public class ScreenShareService extends Service {
                     message.getString("candidate")));
             }
         } catch (Exception ignored) {}
+    }
+
+    private boolean isAllowedControlCommand(JSONObject command) {
+        if (!allowRemoteControl) return false;
+        String type = command.optString("type");
+        if ("text".equals(type)) {
+            String value = command.optString("value");
+            return !value.isEmpty() && value.length() <= 500;
+        }
+        if (!"tap".equals(type) && !"swipe".equals(type)) return false;
+        double x = command.optDouble("x", -1);
+        double y = command.optDouble("y", -1);
+        double endX = command.optDouble("endX", x);
+        double endY = command.optDouble("endY", y);
+        return isUnitCoordinate(x) && isUnitCoordinate(y)
+            && isUnitCoordinate(endX) && isUnitCoordinate(endY);
+    }
+
+    private boolean isUnitCoordinate(double value) {
+        return value >= 0 && value <= 1;
     }
 
     private void createOffer() {
@@ -226,6 +282,10 @@ public class ScreenShareService extends Service {
     @Override
     public void onDestroy() {
         if (signaling != null) signaling.close();
+        if (remoteControlChannel != null) {
+            remoteControlChannel.unregisterObserver();
+            remoteControlChannel.dispose();
+        }
         if (capturer != null) capturer.stopCapture();
         if (capturer != null) capturer.dispose();
         if (videoSource != null) videoSource.dispose();

@@ -12,7 +12,10 @@
     input, button { border: 1px solid #36415b; border-radius: 8px; padding: 12px; font: inherit; }
     input { background: #151c2d; color: #fff; }
     button { background: #6757e8; color: #fff; cursor: pointer; }
-    video { width: 100%; max-height: 80vh; border-radius: 12px; background: #000; }
+    video { width: 100%; max-height: 80vh; border-radius: 12px; background: #000; touch-action: none; }
+    #controls { display: none; grid-template-columns: 1fr auto; gap: 10px; margin: 12px 0; }
+    #controls textarea { min-height: 44px; resize: vertical; }
+    #controls button { min-width: 120px; }
     #status { min-height: 24px; color: #bac3d6; }
     @media (max-width: 700px) { .join { grid-template-columns: 1fr; } }
   </style>
@@ -26,6 +29,10 @@
     <button id="join">Rejoindre</button>
   </div>
   <div id="status">Entrez le code de la salle.</div>
+  <div id="controls">
+    <textarea id="remote-text" maxlength="500" placeholder="Texte à saisir dans le champ sélectionné sur le téléphone"></textarea>
+    <button id="send-text">Envoyer le texte</button>
+  </div>
   <video id="screen" autoplay playsinline></video>
 </main>
 <script>
@@ -33,11 +40,29 @@
   const serverInput = document.getElementById("server");
   const roomInput = document.getElementById("room");
   const video = document.getElementById("screen");
+  const controls = document.getElementById("controls");
+  const textInput = document.getElementById("remote-text");
   let socket;
   let peer;
+  let controlChannel;
+  let pointerStart;
 
   function send(message) {
     if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
+  }
+
+  function sendControl(message) {
+    if (controlChannel?.readyState === "open") {
+      controlChannel.send(JSON.stringify(message));
+    }
+  }
+
+  function normalizedPoint(event) {
+    const bounds = video.getBoundingClientRect();
+    return {
+      x: Math.max(0, Math.min(0.9999, (event.clientX - bounds.left) / bounds.width)),
+      y: Math.max(0, Math.min(0.9999, (event.clientY - bounds.top) / bounds.height))
+    };
   }
 
   function makePeer() {
@@ -47,6 +72,18 @@
     peer.ontrack = event => {
       video.srcObject = event.streams[0];
       status.textContent = "Écran reçu.";
+    };
+    peer.ondatachannel = event => {
+      if (event.channel.label !== "remote-control") return;
+      controlChannel = event.channel;
+      controlChannel.onopen = () => {
+        controls.style.display = "grid";
+        status.textContent = "Écran reçu — le pilotage distant est autorisé.";
+      };
+      controlChannel.onclose = () => {
+        controls.style.display = "none";
+        status.textContent = "Le canal de pilotage est fermé.";
+      };
     };
     peer.onicecandidate = event => {
       if (event.candidate) send({
@@ -63,10 +100,43 @@
     };
   }
 
+  video.addEventListener("pointerdown", event => {
+    if (controlChannel?.readyState !== "open") return;
+    pointerStart = { ...normalizedPoint(event), time: event.timeStamp };
+    video.setPointerCapture(event.pointerId);
+  });
+
+  video.addEventListener("pointerup", event => {
+    if (!pointerStart || controlChannel?.readyState !== "open") return;
+    const end = normalizedPoint(event);
+    const moved = Math.hypot(end.x - pointerStart.x, end.y - pointerStart.y) > 0.015;
+    if (moved) {
+      sendControl({
+        type: "swipe",
+        x: pointerStart.x,
+        y: pointerStart.y,
+        endX: end.x,
+        endY: end.y,
+        duration: Math.max(100, Math.min(1000, event.timeStamp - pointerStart.time))
+      });
+    } else {
+      sendControl({ type: "tap", x: end.x, y: end.y });
+    }
+    pointerStart = null;
+  });
+
+  video.addEventListener("pointercancel", () => { pointerStart = null; });
+  document.getElementById("send-text").onclick = () => {
+    const value = textInput.value;
+    if (!value || value.length > 500) return;
+    sendControl({ type: "text", value });
+    textInput.value = "";
+  };
+
   document.getElementById("join").onclick = () => {
     const server = serverInput.value.trim();
     const room = roomInput.value.trim();
-    if (!/^wss?:\/\//i.test(server) || !/^[A-Za-z0-9_-]{4,64}$/.test(room)) {
+    if (!/^wss:\/\//i.test(server) || !/^[A-Za-z0-9_-]{4,64}$/.test(room)) {
       status.textContent = "Adresse ou code invalide.";
       return;
     }

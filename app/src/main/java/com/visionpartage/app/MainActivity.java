@@ -4,14 +4,16 @@ package com.visionpartage.app;
 import android.Manifest;
 import android.app.Activity;
 import android.content.Context;
+import android.content.ComponentName;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.media.projection.MediaProjectionManager;
 import android.os.Build;
 import android.os.Bundle;
-import android.text.TextUtils;
+import android.provider.Settings;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -27,6 +29,7 @@ public class MainActivity extends ComponentActivity {
     private EditText serverUrl;
     private EditText roomCode;
     private TextView status;
+    private CheckBox allowRemoteControl;
     private boolean sharing = false;
 
     private final ActivityResultLauncher<Intent> capturePermission =
@@ -42,6 +45,7 @@ public class MainActivity extends ComponentActivity {
             service.putExtra(ScreenShareService.EXTRA_DATA, result.getData());
             service.putExtra(ScreenShareService.EXTRA_SERVER, serverUrl.getText().toString().trim());
             service.putExtra(ScreenShareService.EXTRA_ROOM, roomCode.getText().toString().trim());
+            service.putExtra(ScreenShareService.EXTRA_ALLOW_CONTROL, allowRemoteControl.isChecked());
             startForegroundServiceCompat(service);
             sharing = true;
             updateButton();
@@ -56,8 +60,10 @@ public class MainActivity extends ComponentActivity {
         serverUrl = findViewById(R.id.server_url);
         roomCode = findViewById(R.id.room_code);
         status = findViewById(R.id.status);
+        allowRemoteControl = findViewById(R.id.allow_remote_control);
         Button startStop = findViewById(R.id.start_stop);
         Button generate = findViewById(R.id.generate_room);
+        Button accessibilitySettings = findViewById(R.id.accessibility_settings);
 
         SharedPreferences prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         String savedServer = prefs.getString("server", BuildConfig.DEFAULT_SIGNALING_URL);
@@ -65,6 +71,8 @@ public class MainActivity extends ComponentActivity {
         roomCode.setText(prefs.getString("room", createRoomCode()));
 
         generate.setOnClickListener(view -> roomCode.setText(createRoomCode()));
+        accessibilitySettings.setOnClickListener(view ->
+            startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         startStop.setOnClickListener(view -> {
             if (sharing) stopSharing();
             else requestScreenCapture();
@@ -74,12 +82,17 @@ public class MainActivity extends ComponentActivity {
     private void requestScreenCapture() {
         String server = serverUrl.getText().toString().trim();
         String room = roomCode.getText().toString().trim();
-        if (!server.matches("(?i)^wss?://.+")) {
-            Toast.makeText(this, "Adresse WebSocket invalide", Toast.LENGTH_LONG).show();
+        if (!server.matches("(?i)^wss://.+")) {
+            Toast.makeText(this, "L'adresse du serveur doit commencer par wss://", Toast.LENGTH_LONG).show();
             return;
         }
         if (!room.matches("[A-Za-z0-9_-]{4,64}")) {
             Toast.makeText(this, "Code de salle invalide", Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (allowRemoteControl.isChecked() && !isRemoteControlEnabled()) {
+            status.setText("Active le service d'accessibilité VisionPartage avant de continuer.");
+            startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
             return;
         }
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -103,7 +116,10 @@ public class MainActivity extends ComponentActivity {
 
     private void updateButton() {
         Button startStop = findViewById(R.id.start_stop);
+        Button accessibilitySettings = findViewById(R.id.accessibility_settings);
         startStop.setText(sharing ? "Arrêter le partage" : "Commencer le partage");
+        allowRemoteControl.setEnabled(!sharing);
+        accessibilitySettings.setEnabled(!sharing);
     }
 
     private void saveSettings() {
@@ -111,6 +127,13 @@ public class MainActivity extends ComponentActivity {
             .putString("server", serverUrl.getText().toString().trim())
             .putString("room", roomCode.getText().toString().trim())
             .apply();
+    }
+
+    private boolean isRemoteControlEnabled() {
+        String enabledServices = Settings.Secure.getString(
+            getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        ComponentName service = new ComponentName(this, RemoteControlAccessibilityService.class);
+        return enabledServices != null && enabledServices.contains(service.flattenToString());
     }
 
     private void startForegroundServiceCompat(Intent intent) {

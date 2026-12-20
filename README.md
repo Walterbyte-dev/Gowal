@@ -9,9 +9,11 @@ Application Android de partage d'écran consensuel avec diffusion WebRTC.
 2. Ouvrez l'interface Web depuis le navigateur et créez une salle.
 3. Lancez l'application Android.
 4. Collez l'adresse du serveur et le code de la salle.
-5. Autorisez la capture d'écran, puis partagez le lien affiché.
+5. Pour autoriser le pilotage (Android 7+), activez manuellement le service d'accessibilité VisionPartage dans les réglages Android et cochez l'autorisation dans l'app.
+6. Autorisez la capture d'écran, puis communiquez le code de salle au spectateur.
 
 Le serveur ne reçoit que les messages de négociation WebRTC. Le média circule directement entre les appareils via WebRTC.
+Le pilotage à distance est désactivé par défaut. Quand l'utilisateur l'autorise, le spectateur peut toucher, balayer et saisir du texte dans les champs non protégés. Les champs de mot de passe, les paramètres Android et les écrans système courants de permission sont exclus. Arrêter le partage ferme aussi le canal de pilotage. Ne communiquez le code de salle qu'à la personne autorisée : toute personne qui le possède peut rejoindre la session.
 
 ## Serveur
 
