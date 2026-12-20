@@ -1,45 +1,133 @@
 
 package com.visionpartage.app;
 
+import android.Manifest;
 import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.media.projection.MediaProjectionManager;
+import android.os.Build;
 import android.os.Bundle;
-import android.graphics.Color;
-import android.view.Gravity;
-import android.widget.LinearLayout;
+import android.text.TextUtils;
+import android.widget.Button;
+import android.widget.EditText;
 import android.widget.TextView;
+import android.widget.Toast;
 
-public class MainActivity extends Activity {
+import androidx.activity.ComponentActivity;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+
+import java.security.SecureRandom;
+
+public class MainActivity extends ComponentActivity {
+    private static final String PREFS = "visionpartage";
+    private EditText serverUrl;
+    private EditText roomCode;
+    private TextView status;
+    private boolean sharing = false;
+
+    private final ActivityResultLauncher<Intent> capturePermission =
+        registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+            if (result.getResultCode() != Activity.RESULT_OK || result.getData() == null) {
+                status.setText("Capture refusée");
+                return;
+            }
+            saveSettings();
+            Intent service = new Intent(this, ScreenShareService.class);
+            service.setAction(ScreenShareService.ACTION_START);
+            service.putExtra(ScreenShareService.EXTRA_RESULT_CODE, result.getResultCode());
+            service.putExtra(ScreenShareService.EXTRA_DATA, result.getData());
+            service.putExtra(ScreenShareService.EXTRA_SERVER, serverUrl.getText().toString().trim());
+            service.putExtra(ScreenShareService.EXTRA_ROOM, roomCode.getText().toString().trim());
+            startForegroundServiceCompat(service);
+            sharing = true;
+            updateButton();
+            status.setText("Partage démarré — code " + roomCode.getText());
+        });
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_main);
 
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setGravity(Gravity.CENTER);
-        layout.setPadding(28, 28, 28, 28);
-        layout.setBackgroundColor(Color.rgb(12, 18, 35));
+        serverUrl = findViewById(R.id.server_url);
+        roomCode = findViewById(R.id.room_code);
+        status = findViewById(R.id.status);
+        Button startStop = findViewById(R.id.start_stop);
+        Button generate = findViewById(R.id.generate_room);
 
-        TextView title = new TextView(this);
-        title.setText("VisionPartage");
-        title.setTextSize(30);
-        title.setTextColor(Color.WHITE);
-        title.setGravity(Gravity.CENTER);
+        SharedPreferences prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String savedServer = prefs.getString("server", BuildConfig.DEFAULT_SIGNALING_URL);
+        serverUrl.setText(savedServer);
+        roomCode.setText(prefs.getString("room", createRoomCode()));
 
-        TextView message = new TextView(this);
-        message.setText(
-            "Partage d'ecran avec consentement\n\n" +
-            "Version 1.0\n\n" +
-            "Le partage d'ecran en direct sera ajoute ensuite."
-        );
-        message.setTextSize(17);
-        message.setTextColor(Color.LTGRAY);
-        message.setGravity(Gravity.CENTER);
-        message.setPadding(0, 30, 0, 0);
+        generate.setOnClickListener(view -> roomCode.setText(createRoomCode()));
+        startStop.setOnClickListener(view -> {
+            if (sharing) stopSharing();
+            else requestScreenCapture();
+        });
+    }
 
-        layout.addView(title);
-        layout.addView(message);
+    private void requestScreenCapture() {
+        String server = serverUrl.getText().toString().trim();
+        String room = roomCode.getText().toString().trim();
+        if (!server.matches("(?i)^wss?://.+")) {
+            Toast.makeText(this, "Adresse WebSocket invalide", Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (!room.matches("[A-Za-z0-9_-]{4,64}")) {
+            Toast.makeText(this, "Code de salle invalide", Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 100);
+        }
 
-        setContentView(layout);
+        MediaProjectionManager manager =
+            (MediaProjectionManager) getSystemService(Context.MEDIA_PROJECTION_SERVICE);
+        capturePermission.launch(manager.createScreenCaptureIntent());
+    }
+
+    private void stopSharing() {
+        Intent service = new Intent(this, ScreenShareService.class);
+        service.setAction(ScreenShareService.ACTION_STOP);
+        startService(service);
+        sharing = false;
+        updateButton();
+        status.setText("Partage arrêté");
+    }
+
+    private void updateButton() {
+        Button startStop = findViewById(R.id.start_stop);
+        startStop.setText(sharing ? "Arrêter le partage" : "Commencer le partage");
+    }
+
+    private void saveSettings() {
+        getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("server", serverUrl.getText().toString().trim())
+            .putString("room", roomCode.getText().toString().trim())
+            .apply();
+    }
+
+    private void startForegroundServiceCompat(Intent intent) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(intent);
+        } else {
+            startService(intent);
+        }
+    }
+
+    private String createRoomCode() {
+        char[] alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".toCharArray();
+        SecureRandom random = new SecureRandom();
+        StringBuilder code = new StringBuilder();
+        for (int i = 0; i < 8; i++) {
+            code.append(alphabet[random.nextInt(alphabet.length)]);
+        }
+        return code.toString();
     }
 }
