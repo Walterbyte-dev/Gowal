@@ -62,3 +62,33 @@ Puis :
 ```bash
 gradle assembleDebug
 ```
+
+### Préparer une publication Google Play
+
+L'APK `debug` distribué par les Actions GitHub est destiné aux essais; sa signature de débogage ne constitue pas une identité de publication durable et Play Protect peut le bloquer. Ne désactivez pas Play Protect pour l'installer.
+
+Pour créer un bundle de production signé :
+
+1. Créez une clé d'envoi privée avec `keytool` et sauvegardez-la en lieu sûr. Ne la commitez pas et ne l'envoyez pas dans une conversation.
+2. Ajoutez les propriétés `VP_UPLOAD_STORE_FILE`, `VP_UPLOAD_STORE_PASSWORD`, `VP_UPLOAD_KEY_ALIAS` et `VP_UPLOAD_KEY_PASSWORD` à `~/.gradle/gradle.properties` sur votre machine.
+3. Lancez `./gradlew bundleRelease`. Le fichier à envoyer dans la Play Console sera `app/build/outputs/bundle/release/app-release.aab`.
+4. Configurez Play App Signing, une fiche de confidentialité, les déclarations de collecte/partage, et la déclaration ainsi que la vidéo de démonstration de l'API Accessibility demandées par Play Console.
+5. Soumettez d'abord une version à un test fermé et répondez à tout retour de Play Protect ou de l'examen Play.
+
+La clé d'envoi est nécessaire pour les mises à jour signées : conservez une sauvegarde sécurisée. Ce projet ne peut ni effacer un verdict Play Protect, ni garantir l'acceptation de l'usage de l'accessibilité; Google décide après examen. Voir aussi [`PRIVACY.md`](PRIVACY.md), à compléter et publier sur une URL publique avant soumission.
+
+Exemple de création (choisissez vos propres mots de passe et ne les partagez pas) :
+
+```bash
+keytool -genkeypair -v -keystore "$HOME/visionpartage-upload.jks" \
+  -alias visionpartage-upload -keyalg RSA -keysize 2048 -validity 10000
+```
+
+Ajoutez ensuite à `~/.gradle/gradle.properties` (remplacez les valeurs localement) :
+
+```properties
+VP_UPLOAD_STORE_FILE=/chemin/absolu/vers/visionpartage-upload.jks
+VP_UPLOAD_STORE_PASSWORD=VOTRE_MOT_DE_PASSE
+VP_UPLOAD_KEY_ALIAS=visionpartage-upload
+VP_UPLOAD_KEY_PASSWORD=VOTRE_MOT_DE_PASSE
+```

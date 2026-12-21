@@ -5,3 +5,5 @@ app/build/
 server/node_modules/
 *.iml
 .idea/
+*.jks
+*.keystore

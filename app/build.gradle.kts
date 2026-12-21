@@ -3,6 +3,17 @@ plugins {
     id("com.android.application")
 }
 
+val uploadStoreFile = providers.gradleProperty("VP_UPLOAD_STORE_FILE").orNull
+val uploadStorePassword = providers.gradleProperty("VP_UPLOAD_STORE_PASSWORD").orNull
+val uploadKeyAlias = providers.gradleProperty("VP_UPLOAD_KEY_ALIAS").orNull
+val uploadKeyPassword = providers.gradleProperty("VP_UPLOAD_KEY_PASSWORD").orNull
+val hasReleaseSigning = listOf(
+    uploadStoreFile,
+    uploadStorePassword,
+    uploadKeyAlias,
+    uploadKeyPassword
+).all { !it.isNullOrBlank() }
+
 android {
     namespace = "com.visionpartage.app"
     compileSdk = 35
@@ -20,9 +31,39 @@ android {
         buildConfig = true
     }
 
+    signingConfigs {
+        create("playUpload") {
+            if (hasReleaseSigning) {
+                storeFile = file(uploadStoreFile!!)
+                storePassword = uploadStorePassword
+                keyAlias = uploadKeyAlias
+                keyPassword = uploadKeyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = false
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("playUpload")
+            }
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+tasks.configureEach {
+    if (name == "bundleRelease" || name == "assembleRelease") {
+        doFirst {
+            check(hasReleaseSigning) {
+                "Configure VP_UPLOAD_STORE_FILE, VP_UPLOAD_STORE_PASSWORD, VP_UPLOAD_KEY_ALIAS, and VP_UPLOAD_KEY_PASSWORD in ~/.gradle/gradle.properties before building a release."
+            }
+        }
     }
 }
 
