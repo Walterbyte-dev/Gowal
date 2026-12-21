@@ -4,7 +4,7 @@ import { WebSocketServer, WebSocket } from "ws";
 
 const app = express();
 const server = createServer(app);
-const wss = new WebSocketServer({ server, path: "/ws" });
+const wss = new WebSocketServer({ server, path: "/ws", maxPayload: 64 * 1024 });
 const rooms = new Map();
 
 app.use(express.static("public"));
@@ -40,9 +40,22 @@ wss.on("connection", (socket) => {
         send(socket, { type: "error", message: "Invalid room" });
         return;
       }
-      if (socket.meta) socket.meta.room.delete(socket.meta.role);
-      socket.meta = { room: roomFor(roomId), role };
-      socket.meta.room.set(role, socket);
+      if (socket.meta) {
+        const previous = socket.meta.room;
+        if (previous.get(socket.meta.role) === socket) {
+          previous.delete(socket.meta.role);
+        }
+      }
+      const room = roomFor(roomId);
+      const participant = room.get(role);
+      if (participant && participant !== socket &&
+          participant.readyState === WebSocket.OPEN) {
+        send(socket, { type: "error", message: `A ${role} is already connected to this room` });
+        socket.close(4001, "Room role already occupied");
+        return;
+      }
+      socket.meta = { room, roomId, role };
+      room.set(role, socket);
       send(socket, { type: "joined", room: roomId, role });
 
       if (role === "viewer" && socket.meta.room.has("host")) {
@@ -63,15 +76,16 @@ wss.on("connection", (socket) => {
 
   socket.on("close", () => {
     if (!socket.meta) return;
-    const { room, role } = socket.meta;
+    const { room, roomId, role } = socket.meta;
     if (room.get(role) === socket) room.delete(role);
     const targetRole = role === "host" ? "viewer" : "host";
     const target = room.get(targetRole);
     if (target) send(target, { type: "peer_left", role });
+    if (room.size === 0) rooms.delete(roomId);
   });
 });
 
 const port = Number(process.env.PORT || 8080);
 server.listen(port, "0.0.0.0", () => {
-  console.log(`VisionPartage signaling server listening on ${port}`);
+  console.log(`VisionPartage signaling server listening on ${server.address().port}`);
 });
