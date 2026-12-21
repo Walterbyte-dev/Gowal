@@ -7,6 +7,7 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Bitmap;
 import android.media.projection.MediaProjection;
 import android.os.Build;
 import android.os.IBinder;
@@ -49,6 +50,8 @@ public class ScreenShareService extends Service {
 
     private static final String CHANNEL_ID = "visionpartage_share";
     private static final int NOTIFICATION_ID = 741;
+    private String notificationMessage = "Votre écran est partagé";
+    private Bitmap peerAvatar;
 
     private SignalTransport signaling;
     private PeerConnectionFactory peerConnectionFactory;
@@ -61,6 +64,8 @@ public class ScreenShareService extends Service {
     private boolean allowRemoteControl;
     private boolean localMode;
     private boolean remoteDescriptionSet;
+    private boolean controllerAuthenticated;
+    private int authenticationFailures;
     private final List<IceCandidate> pendingIceCandidates = new ArrayList<>();
 
     @Override
@@ -153,7 +158,12 @@ public class ScreenShareService extends Service {
             }
             remoteControlChannel.registerObserver(new DataChannel.Observer() {
                 @Override public void onBufferedAmountChange(long previousAmount) {}
-                @Override public void onStateChange() {}
+                @Override public void onStateChange() {
+                    if (remoteControlChannel.state() == DataChannel.State.CLOSED) {
+                        controllerAuthenticated = false;
+                        authenticationFailures = 0;
+                    }
+                }
                 @Override public void onMessage(DataChannel.Buffer buffer) {
                     if (buffer.binary || buffer.data.remaining() > 4096) return;
                     byte[] bytes = new byte[buffer.data.remaining()];
@@ -161,7 +171,9 @@ public class ScreenShareService extends Service {
                     try {
                         JSONObject command = new JSONObject(
                             new String(bytes, StandardCharsets.UTF_8));
-                        if (isAllowedControlCommand(command)) {
+                        if ("auth".equals(command.optString("type"))) {
+                            authenticateController(command.optString("password"));
+                        } else if (controllerAuthenticated && isAllowedControlCommand(command)) {
                             RemoteControlAccessibilityService.performRemoteAction(command);
                         }
                     } catch (Exception ignored) {}
@@ -177,7 +189,9 @@ public class ScreenShareService extends Service {
                         handleMessage(message);
                     }
                     @Override public void onError(String message) {}
-                    @Override public void onClosed() {}
+                    @Override public void onClosed() {
+                        resetPeerNotification();
+                    }
                 });
             signaling = localServer;
             localServer.start();
@@ -187,7 +201,9 @@ public class ScreenShareService extends Service {
                     handleMessage(message);
                 }
                 @Override public void onError(String message) {}
-                @Override public void onClosed() {}
+                @Override public void onClosed() {
+                    resetPeerNotification();
+                }
             });
             signaling = remoteClient;
             remoteClient.connect(server, room);
@@ -198,6 +214,20 @@ public class ScreenShareService extends Service {
         try {
             String type = message.optString("type");
             if ("peer_joined".equals(type)) {
+                JSONObject viewerProfile = message.optJSONObject("profile");
+                if (viewerProfile != null) {
+                    String viewerName = viewerProfile.optString("name", "").trim();
+                    if (!viewerName.isEmpty()) {
+                        notificationMessage = "Partagé avec " + viewerName;
+                    }
+                    peerAvatar = UserProfile.decodeAvatar(viewerProfile.optString("avatar", ""));
+                    NotificationManager manager = (NotificationManager)
+                        getSystemService(Context.NOTIFICATION_SERVICE);
+                    if (manager != null) manager.notify(NOTIFICATION_ID, buildNotification());
+                }
+                signaling.send(new JSONObject()
+                    .put("type", "profile")
+                    .put("profile", UserProfile.toJson(this)));
                 createOffer();
             } else if ("offer".equals(type)) {
                 setRemoteDescription(SessionDescription.Type.OFFER, message.getString("sdp"));
@@ -210,8 +240,43 @@ public class ScreenShareService extends Service {
                     message.getString("candidate"));
                 if (remoteDescriptionSet) peerConnection.addIceCandidate(candidate);
                 else pendingIceCandidates.add(candidate);
+            } else if ("peer_left".equals(type)) {
+                resetPeerNotification();
             }
         } catch (Exception ignored) {}
+    }
+
+    private void authenticateController(String password) {
+        if (!allowRemoteControl || remoteControlChannel == null) return;
+        if (ControlAuth.requiredPassword(this).equals(password)) {
+            controllerAuthenticated = true;
+            sendControlAuthResult(true);
+            return;
+        }
+        controllerAuthenticated = false;
+        authenticationFailures++;
+        sendControlAuthResult(false);
+        if (authenticationFailures >= 5) remoteControlChannel.close();
+    }
+
+    private void sendControlAuthResult(boolean authenticated) {
+        if (remoteControlChannel == null ||
+            remoteControlChannel.state() != DataChannel.State.OPEN) return;
+        try {
+            JSONObject result = new JSONObject()
+                .put("type", "auth_result")
+                .put("authenticated", authenticated);
+            remoteControlChannel.send(new DataChannel.Buffer(
+                ByteBuffer.wrap(result.toString().getBytes(StandardCharsets.UTF_8)), false));
+        } catch (Exception ignored) {}
+    }
+
+    private void resetPeerNotification() {
+        notificationMessage = "Votre écran est partagé";
+        peerAvatar = null;
+        NotificationManager manager =
+            (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        if (manager != null) manager.notify(NOTIFICATION_ID, buildNotification());
     }
 
     private void setRemoteDescription(SessionDescription.Type type, String sdp) {
@@ -352,13 +417,14 @@ public class ScreenShareService extends Service {
             Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(this, CHANNEL_ID)
                 : new Notification.Builder(this);
-        return builder
-            .setContentTitle("VisionPartage")
-            .setContentText("Votre écran est partagé")
+        builder
+            .setContentTitle("Gowal")
+            .setContentText(notificationMessage)
             .setSmallIcon(android.R.drawable.ic_menu_share)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel,
                 "Arrêter", stopPending)
-            .setOngoing(true)
-            .build();
+            .setOngoing(true);
+        if (peerAvatar != null) builder.setLargeIcon(peerAvatar);
+        return builder.build();
     }
 }

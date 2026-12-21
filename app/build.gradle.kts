@@ -22,8 +22,8 @@ android {
         applicationId = "com.visionpartage.app.parallel"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "1.2.2"
+        versionCode = 6
+        versionName = "1.3.0"
         buildConfigField("String", "DEFAULT_SIGNALING_URL", "\"wss://replace-with-your-server.example/ws\"")
     }
 
@@ -71,4 +71,5 @@ dependencies {
     implementation("io.getstream:stream-webrtc-android:1.1.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.activity:activity:1.9.3")
+    implementation("com.google.zxing:core:3.5.3")
 }

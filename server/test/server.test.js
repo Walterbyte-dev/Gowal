@@ -37,8 +37,31 @@ test("a room admits only one remote controller", async (t) => {
   const first = await connect();
   t.after(() => first.close());
   const firstMessage = new Promise((resolve) => first.once("message", resolve));
-  first.send(JSON.stringify({ type: "join", role: "viewer", room: "ABC12345" }));
+  first.send(JSON.stringify({
+    type: "join",
+    role: "viewer",
+    room: "ABC12345",
+    profile: {
+      name: "  Gowal Viewer  ",
+      avatar: "data:image/jpeg;base64,ZmFrZQ=="
+    }
+  }));
   assert.match((await firstMessage).toString(), /"type":"joined"/);
+
+  const host = await connect();
+  t.after(() => host.close());
+  const hostEvents = [];
+  let resolveHostEvents;
+  const hostMessages = new Promise((resolve) => { resolveHostEvents = resolve; });
+  host.on("message", (message) => {
+    hostEvents.push(JSON.parse(message.toString()));
+    if (hostEvents.length === 2) resolveHostEvents();
+  });
+  host.send(JSON.stringify({ type: "join", role: "host", room: "ABC12345" }));
+  await hostMessages;
+  assert.equal(hostEvents[1].type, "peer_joined");
+  assert.equal(hostEvents[1].profile.name, "Gowal Viewer");
+  assert.equal(hostEvents[1].profile.avatar, "data:image/jpeg;base64,ZmFrZQ==");
 
   const second = await connect();
   t.after(() => second.close());

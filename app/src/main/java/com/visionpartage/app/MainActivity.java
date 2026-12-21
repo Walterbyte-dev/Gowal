@@ -3,6 +3,8 @@ package com.visionpartage.app;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.graphics.Bitmap;
 import android.net.wifi.WifiConfiguration;
 import android.net.wifi.WifiManager;
 import android.os.Handler;
@@ -19,13 +21,19 @@ import android.provider.Settings;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
-import android.app.AlertDialog;
+import android.view.View;
 
 import androidx.activity.ComponentActivity;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
+
+import com.google.zxing.BarcodeFormat;
+import com.google.zxing.MultiFormatWriter;
+import com.google.zxing.common.BitMatrix;
 
 import java.security.SecureRandom;
 
@@ -44,6 +52,23 @@ public class MainActivity extends ComponentActivity {
     private Button accessibilitySettingsButton;
     private Button generateButton;
     private Button receiveLocalButton;
+    private EditText profileName;
+    private ImageView profilePhoto;
+    private TextView profileStatus;
+    private String selectedAvatar;
+
+    private final ActivityResultLauncher<String> photoPicker =
+        registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
+            if (uri == null) return;
+            try {
+                selectedAvatar = UserProfile.encodeAvatar(this, uri);
+                Bitmap avatar = UserProfile.decodeAvatar(selectedAvatar);
+                if (avatar != null) profilePhoto.setImageBitmap(avatar);
+                profileStatus.setText("Photo choisie. Enregistre ton profil pour continuer.");
+            } catch (Exception exception) {
+                Toast.makeText(this, "Photo invalide ou inaccessible.", Toast.LENGTH_LONG).show();
+            }
+        });
 
     private final ActivityResultLauncher<Intent> capturePermission =
         registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
@@ -76,6 +101,11 @@ public class MainActivity extends ComponentActivity {
         roomCode = findViewById(R.id.room_code);
         status = findViewById(R.id.status);
         allowRemoteControl = findViewById(R.id.allow_remote_control);
+        profileName = findViewById(R.id.profile_name);
+        profilePhoto = findViewById(R.id.profile_photo);
+        profileStatus = findViewById(R.id.profile_status);
+        ((TextView) findViewById(R.id.control_pin_notice)).setText(
+            getString(R.string.control_pin_notice, ControlAuth.requiredPassword(this)));
         startStopButton = findViewById(R.id.start_stop);
         generateButton = findViewById(R.id.generate_room);
         accessibilitySettingsButton = findViewById(R.id.accessibility_settings);
@@ -88,12 +118,26 @@ public class MainActivity extends ComponentActivity {
         serverUrl.setText(savedServer);
         roomCode.setText(prefs.getString("room", createRoomCode()));
 
+        profileName.setText(UserProfile.name(this));
+        selectedAvatar = UserProfile.avatar(this);
+        Bitmap avatar = UserProfile.decodeAvatar(selectedAvatar);
+        if (avatar != null) profilePhoto.setImageBitmap(avatar);
+        profileStatus.setText(UserProfile.isReady(this)
+            ? "Profil enregistré uniquement sur cet appareil."
+            : "Crée ton profil avec un nom et une photo avant de te connecter.");
+        findViewById(R.id.choose_photo).setOnClickListener(view -> photoPicker.launch("image/*"));
+        findViewById(R.id.save_profile).setOnClickListener(view -> saveProfile());
+        findViewById(R.id.tab_home).setOnClickListener(view -> showPage(R.id.page_home));
+        findViewById(R.id.tab_manual).setOnClickListener(view -> showPage(R.id.page_manual));
+        findViewById(R.id.tab_about).setOnClickListener(view -> showPage(R.id.page_about));
+
         generateButton.setOnClickListener(view -> roomCode.setText(createRoomCode()));
         accessibilitySettingsButton.setOnClickListener(view ->
             startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         startLocal.setOnClickListener(view -> requestLocalHotspot());
-        receiveLocalButton.setOnClickListener(view ->
-            startActivity(new Intent(this, LocalViewerActivity.class)));
+        receiveLocalButton.setOnClickListener(view -> {
+            if (requireProfile()) startActivity(new Intent(this, LocalViewerActivity.class));
+        });
         startStopButton.setOnClickListener(view -> {
             if (sharing) stopSharing();
             else requestScreenCapture();
@@ -102,6 +146,7 @@ public class MainActivity extends ComponentActivity {
 
     private void requestScreenCapture() {
         pendingLocalMode = false;
+        if (!requireProfile()) return;
         String server = serverUrl.getText().toString().trim();
         String room = roomCode.getText().toString().trim();
         if (!server.matches("(?i)^wss://.+")) {
@@ -113,7 +158,7 @@ public class MainActivity extends ComponentActivity {
             return;
         }
         if (allowRemoteControl.isChecked() && !isRemoteControlEnabled()) {
-            status.setText("Active le service d'accessibilité VisionPartage avant de continuer.");
+            status.setText("Active le service d'accessibilité Gowal avant de continuer.");
             startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
             return;
         }
@@ -128,13 +173,14 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void requestLocalHotspot() {
+        if (!requireProfile()) return;
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             Toast.makeText(this, "Le partage Wi-Fi local nécessite Android 8 ou plus récent.",
                 Toast.LENGTH_LONG).show();
             return;
         }
         if (allowRemoteControl.isChecked() && !isRemoteControlEnabled()) {
-            status.setText("Active d'abord le service d'accessibilité VisionPartage.");
+            status.setText("Active d'abord le service d'accessibilité Gowal.");
             startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
             return;
         }
@@ -168,16 +214,7 @@ public class MainActivity extends ComponentActivity {
                 String ssid = config.SSID.replace("\"", "");
                 String password = config.preSharedKey == null
                     ? "" : config.preSharedKey.replace("\"", "");
-                new AlertDialog.Builder(MainActivity.this)
-                    .setTitle("Réseau Wi-Fi VisionPartage")
-                    .setMessage("Sur le deuxième téléphone, rejoins ce réseau Wi-Fi :\n\n"
-                        + "Nom : " + ssid + "\nMot de passe : " + password
-                        + "\n\nCode de salle : " + roomCode.getText()
-                        + "\n\nD'abord, appuie sur Continuer et accepte la capture d'écran. Ensuite, sur le deuxième téléphone, rejoins ce Wi-Fi dans les réglages puis appuie sur Recevoir.\nGarde cette application ouverte pendant le partage.")
-                    .setPositiveButton("Continuer", (dialog, which) -> requestCaptureForLocalMode())
-                    .setNegativeButton("Annuler", (dialog, which) -> closeHotspot())
-                    .setOnCancelListener(dialog -> closeHotspot())
-                    .show();
+                showWifiQrDialog(ssid, password);
             }
 
             @Override
@@ -223,6 +260,95 @@ public class MainActivity extends ComponentActivity {
         generateButton.setEnabled(!sharing);
         startLocalButton.setEnabled(!sharing);
         receiveLocalButton.setEnabled(!sharing);
+    }
+
+    private void saveProfile() {
+        String name = profileName.getText().toString().trim();
+        if (name.isEmpty() || selectedAvatar == null || selectedAvatar.isEmpty()) {
+            profileStatus.setText("Ajoute un nom et choisis une photo avant d’enregistrer.");
+            return;
+        }
+        getSharedPreferences(UserProfile.PREFS, Context.MODE_PRIVATE).edit()
+            .putString(UserProfile.NAME_KEY, name)
+            .putString(UserProfile.AVATAR_KEY, selectedAvatar)
+            .apply();
+        profileStatus.setText("Profil enregistré uniquement sur cet appareil.");
+        Toast.makeText(this, "Profil Gowal enregistré.", Toast.LENGTH_SHORT).show();
+    }
+
+    private boolean requireProfile() {
+        String currentName = profileName.getText().toString().trim();
+        String savedAvatar = UserProfile.avatar(this);
+        if (!UserProfile.isReady(this) ||
+            !currentName.equals(UserProfile.name(this)) ||
+            selectedAvatar == null || !selectedAvatar.equals(savedAvatar)) {
+            profileStatus.setText("Enregistre d’abord ton nom et ta photo de profil.");
+            showPage(R.id.page_home);
+            return false;
+        }
+        return true;
+    }
+
+    private void showPage(int pageId) {
+        findViewById(R.id.page_home).setVisibility(
+            pageId == R.id.page_home ? View.VISIBLE : View.GONE);
+        findViewById(R.id.page_manual).setVisibility(
+            pageId == R.id.page_manual ? View.VISIBLE : View.GONE);
+        findViewById(R.id.page_about).setVisibility(
+            pageId == R.id.page_about ? View.VISIBLE : View.GONE);
+        findViewById(R.id.tab_home).setAlpha(pageId == R.id.page_home ? 1f : 0.65f);
+        findViewById(R.id.tab_manual).setAlpha(pageId == R.id.page_manual ? 1f : 0.65f);
+        findViewById(R.id.tab_about).setAlpha(pageId == R.id.page_about ? 1f : 0.65f);
+    }
+
+    private void showWifiQrDialog(String ssid, String password) {
+        String type = password.isEmpty() ? "nopass" : "WPA";
+        String qrContents = "WIFI:T:" + type + ";S:" + escapeWifiValue(ssid) +
+            ";P:" + escapeWifiValue(password) + ";;";
+        try {
+            BitMatrix matrix = new MultiFormatWriter().encode(
+                qrContents, BarcodeFormat.QR_CODE, 640, 640);
+            Bitmap bitmap = Bitmap.createBitmap(640, 640, Bitmap.Config.ARGB_8888);
+            for (int x = 0; x < 640; x++) {
+                for (int y = 0; y < 640; y++) {
+                    bitmap.setPixel(x, y, matrix.get(x, y) ? 0xFF101828 : 0xFFFFFFFF);
+                }
+            }
+            LinearLayout content = new LinearLayout(this);
+            content.setOrientation(LinearLayout.VERTICAL);
+            content.setPadding(24, 8, 24, 0);
+            TextView details = new TextView(this);
+            details.setText("Scanne le QR avec l’appareil photo, ou connecte-toi manuellement.\n\n"
+                + "Réseau : " + ssid + "\nMot de passe : " +
+                (password.isEmpty() ? "aucun" : password) +
+                "\nSalle : " + roomCode.getText());
+            content.addView(details);
+            ImageView qrImage = new ImageView(this);
+            qrImage.setImageBitmap(bitmap);
+            int imageSize = (int) (240 * getResources().getDisplayMetrics().density);
+            LinearLayout.LayoutParams imageParams =
+                new LinearLayout.LayoutParams(imageSize, imageSize);
+            imageParams.gravity = android.view.Gravity.CENTER_HORIZONTAL;
+            imageParams.topMargin = (int) (12 * getResources().getDisplayMetrics().density);
+            content.addView(qrImage, imageParams);
+            new AlertDialog.Builder(this)
+                .setTitle("Réseau Wi-Fi local Gowal")
+                .setView(content)
+                .setPositiveButton("Continuer", (dialog, which) -> requestCaptureForLocalMode())
+                .setNegativeButton("Annuler", (dialog, which) -> closeHotspot())
+                .setOnCancelListener(dialog -> closeHotspot())
+                .show();
+        } catch (com.google.zxing.WriterException exception) {
+            status.setText("Impossible de générer le QR Wi-Fi.");
+            closeHotspot();
+        }
+    }
+
+    private String escapeWifiValue(String value) {
+        return value.replace("\\", "\\\\")
+            .replace(";", "\\;")
+            .replace(",", "\\,")
+            .replace(":", "\\:");
     }
 
     private void saveSettings() {

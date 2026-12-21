@@ -21,6 +21,17 @@ function send(socket, payload) {
   }
 }
 
+function profileForJoin(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const name = typeof value.name === "string" ? value.name.trim().slice(0, 40) : "";
+  const avatar = typeof value.avatar === "string" &&
+    value.avatar.length <= 33_000 &&
+    /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(value.avatar)
+    ? value.avatar
+    : "";
+  return { name, avatar };
+}
+
 wss.on("connection", (socket) => {
   socket.meta = null;
 
@@ -54,16 +65,32 @@ wss.on("connection", (socket) => {
         socket.close(4001, "Room role already occupied");
         return;
       }
-      socket.meta = { room, roomId, role };
+      socket.meta = {
+        room,
+        roomId,
+        role,
+        profile: role === "viewer" ? profileForJoin(message.profile) : null
+      };
       room.set(role, socket);
       send(socket, { type: "joined", room: roomId, role });
 
       if (role === "viewer" && socket.meta.room.has("host")) {
-        send(socket.meta.room.get("host"), { type: "peer_joined", role: "viewer" });
+        send(socket.meta.room.get("host"), {
+          type: "peer_joined",
+          role: "viewer",
+          profile: socket.meta.profile
+        });
       }
       if (role === "host") {
         const viewer = socket.meta.room.get("viewer");
-        if (viewer) send(viewer, { type: "peer_joined", role: "host" });
+        if (viewer) {
+          send(viewer, { type: "peer_joined", role: "host" });
+          send(socket, {
+            type: "peer_joined",
+            role: "viewer",
+            profile: viewer.meta?.profile || null
+          });
+        }
       }
       return;
     }

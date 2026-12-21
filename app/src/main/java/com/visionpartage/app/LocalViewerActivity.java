@@ -9,10 +9,12 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.net.wifi.WifiManager;
 import android.text.format.Formatter;
+import android.app.AlertDialog;
 
 import androidx.annotation.Nullable;
 import androidx.activity.ComponentActivity;
@@ -41,8 +43,11 @@ public class LocalViewerActivity extends ComponentActivity {
     private EditText roomCode;
     private EditText hostAddress;
     private TextView status;
+    private TextView hostProfile;
+    private ImageView hostAvatar;
     private SurfaceViewRenderer video;
     private LinearLayout controls;
+    private Button requestControlButton;
     private EditText textInput;
     private LocalSignalingClient signaling;
     private PeerConnectionFactory factory;
@@ -53,6 +58,8 @@ public class LocalViewerActivity extends ComponentActivity {
     private float downX;
     private float downY;
     private long downAt;
+    private String controlPassword;
+    private boolean controlAuthenticated;
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -62,6 +69,7 @@ public class LocalViewerActivity extends ComponentActivity {
         findViewById(1003).setOnClickListener(view ->
             startActivity(new Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)));
         findViewById(1004).setOnClickListener(view -> connect());
+        requestControlButton.setOnClickListener(view -> askControlCode());
     }
 
     private void buildLayout() {
@@ -78,10 +86,22 @@ public class LocalViewerActivity extends ComponentActivity {
         root.addView(title);
 
         TextView help = new TextView(this);
-        help.setText("Connecte-toi au Wi-Fi VisionPartage créé par l'autre téléphone, puis rejoins sa salle.");
+        help.setText("Connecte-toi au réseau Wi-Fi local créé par l’autre téléphone, puis rejoins sa salle.");
         help.setTextColor(Color.LTGRAY);
         help.setPadding(0, 12, 0, 12);
         root.addView(help);
+
+        LinearLayout profileRow = new LinearLayout(this);
+        profileRow.setOrientation(LinearLayout.HORIZONTAL);
+        profileRow.setGravity(Gravity.CENTER_VERTICAL);
+        hostAvatar = new ImageView(this);
+        hostAvatar.setVisibility(View.GONE);
+        profileRow.addView(hostAvatar, new LinearLayout.LayoutParams(48, 48));
+        hostProfile = new TextView(this);
+        hostProfile.setTextColor(Color.WHITE);
+        hostProfile.setPadding(12, 0, 0, 12);
+        profileRow.addView(hostProfile);
+        root.addView(profileRow);
 
         hostAddress = new EditText(this);
         hostAddress.setId(1001);
@@ -111,6 +131,12 @@ public class LocalViewerActivity extends ComponentActivity {
         status.setText("Rejoins d'abord le réseau Wi-Fi de l'hôte.");
         status.setPadding(0, 12, 0, 12);
         root.addView(status);
+
+        requestControlButton = new Button(this);
+        requestControlButton.setId(1005);
+        requestControlButton.setText("Saisir le code pour piloter");
+        requestControlButton.setVisibility(View.GONE);
+        root.addView(requestControlButton);
 
         video = new SurfaceViewRenderer(this);
         video.setVisibility(View.GONE);
@@ -143,6 +169,23 @@ public class LocalViewerActivity extends ComponentActivity {
         return Formatter.formatIpAddress(wifi.getDhcpInfo().gateway);
     }
 
+    private void askControlCode() {
+        EditText code = new EditText(this);
+        code.setHint("Code de pilotage");
+        code.setInputType(android.text.InputType.TYPE_CLASS_NUMBER |
+            android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        new AlertDialog.Builder(this)
+            .setTitle("Autorisation de pilotage")
+            .setMessage("Entre le code fourni par l’hôte pour demander le pilotage.")
+            .setView(code)
+            .setNegativeButton("Annuler", null)
+            .setPositiveButton("Continuer", (dialog, which) -> {
+                controlPassword = code.getText().toString();
+                sendControlAuthentication();
+            })
+            .show();
+    }
+
     private void connect() {
         String room = roomCode.getText().toString().trim();
         String host = hostAddress.getText().toString().trim();
@@ -153,7 +196,8 @@ public class LocalViewerActivity extends ComponentActivity {
         }
         status.setText("Connexion au téléphone hôte…");
         createPeerConnection();
-        signaling = new LocalSignalingClient(host, room, new LocalSignalingClient.Listener() {
+        signaling = new LocalSignalingClient(host, room, UserProfile.toJson(this),
+            new LocalSignalingClient.Listener() {
             @Override
             public void onMessage(JSONObject message) {
                 runOnUiThread(() -> handleSignal(message));
@@ -168,7 +212,7 @@ public class LocalViewerActivity extends ComponentActivity {
             public void onClosed() {
                 runOnUiThread(() -> status.setText("Connexion fermée."));
             }
-        });
+            });
         signaling.connect();
     }
 
@@ -212,10 +256,38 @@ public class LocalViewerActivity extends ComponentActivity {
                 channel.registerObserver(new DataChannel.Observer() {
                     @Override public void onBufferedAmountChange(long amount) {}
                     @Override public void onStateChange() {
-                        runOnUiThread(() -> controls.setVisibility(
-                            channel.state() == DataChannel.State.OPEN ? View.VISIBLE : View.GONE));
+                        if (channel.state() == DataChannel.State.OPEN) {
+                            runOnUiThread(() -> {
+                                requestControlButton.setVisibility(View.VISIBLE);
+                                status.setText("Écran reçu. Le pilotage est facultatif.");
+                            });
+                        }
+                        else runOnUiThread(() -> {
+                            controlAuthenticated = false;
+                            controls.setVisibility(View.GONE);
+                            requestControlButton.setVisibility(View.GONE);
+                        });
                     }
-                    @Override public void onMessage(DataChannel.Buffer buffer) {}
+                    @Override public void onMessage(DataChannel.Buffer buffer) {
+                        if (buffer.binary) return;
+                        byte[] bytes = new byte[buffer.data.remaining()];
+                        buffer.data.get(bytes);
+                        try {
+                            JSONObject message = new JSONObject(
+                                new String(bytes, StandardCharsets.UTF_8));
+                            if ("auth_result".equals(message.optString("type"))) {
+                                runOnUiThread(() -> {
+                                    controlAuthenticated = message.optBoolean("authenticated");
+                                    controls.setVisibility(controlAuthenticated ? View.VISIBLE : View.GONE);
+                                    requestControlButton.setVisibility(
+                                        controlAuthenticated ? View.GONE : View.VISIBLE);
+                                    status.setText(controlAuthenticated
+                                        ? "Pilotage autorisé par le code."
+                                        : "Code refusé. Vérifie-le puis réessaie.");
+                                });
+                            }
+                        } catch (Exception ignored) {}
+                    }
                 });
             }
             @Override public void onRenegotiationNeeded() {}
@@ -235,6 +307,18 @@ public class LocalViewerActivity extends ComponentActivity {
         String type = message.optString("type");
         if ("joined".equals(type)) {
             status.setText("Connecté. En attente de la vidéo…");
+        } else if ("profile".equals(type)) {
+            JSONObject profile = message.optJSONObject("profile");
+            if (profile != null) {
+                String name = profile.optString("name", "Hôte Gowal");
+                hostProfile.setText("Partage de : " + name);
+                android.graphics.Bitmap avatar = UserProfile.decodeAvatar(
+                    profile.optString("avatar", ""));
+                if (avatar != null) {
+                    hostAvatar.setImageBitmap(avatar);
+                    hostAvatar.setVisibility(View.VISIBLE);
+                }
+            }
         } else if ("offer".equals(type)) {
             peer.setRemoteDescription(new EmptySdpObserver() {
                 @Override public void onSetSuccess() {
@@ -269,7 +353,8 @@ public class LocalViewerActivity extends ComponentActivity {
     }
 
     private boolean handleTouch(View view, MotionEvent event) {
-        if (controlChannel == null || controlChannel.state() != DataChannel.State.OPEN) return false;
+        if (!controlAuthenticated || controlChannel == null ||
+            controlChannel.state() != DataChannel.State.OPEN) return false;
         if (event.getAction() == MotionEvent.ACTION_DOWN) {
             downX = event.getX() / view.getWidth();
             downY = event.getY() / view.getHeight();
@@ -298,7 +383,8 @@ public class LocalViewerActivity extends ComponentActivity {
     }
 
     private void sendText() {
-        if (controlChannel == null || controlChannel.state() != DataChannel.State.OPEN) return;
+        if (!controlAuthenticated || controlChannel == null ||
+            controlChannel.state() != DataChannel.State.OPEN) return;
         String value = textInput.getText().toString();
         if (value.isEmpty() || value.length() > 500) return;
         try {
@@ -306,6 +392,17 @@ public class LocalViewerActivity extends ComponentActivity {
             controlChannel.send(new DataChannel.Buffer(
                 ByteBuffer.wrap(command.toString().getBytes(StandardCharsets.UTF_8)), false));
             textInput.setText("");
+        } catch (Exception ignored) {}
+    }
+
+    private void sendControlAuthentication() {
+        try {
+            JSONObject auth = new JSONObject()
+                .put("type", "auth")
+                .put("password", controlPassword == null ? "" : controlPassword);
+            controlChannel.send(new DataChannel.Buffer(
+                ByteBuffer.wrap(auth.toString().getBytes(StandardCharsets.UTF_8)), false));
+            runOnUiThread(() -> status.setText("Validation du code auprès de l’hôte…"));
         } catch (Exception ignored) {}
     }
 

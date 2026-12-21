@@ -1,5 +1,7 @@
 <resources>
-    <string name="app_name">VisionPartage 1.2.2</string>
-    <string name="accessibility_service_label">Pilotage distant VisionPartage</string>
-    <string name="accessibility_service_description">Permet à un spectateur autorisé par l’utilisateur de toucher, balayer et saisir du texte pendant une session de partage explicitement démarrée. Les champs de mot de passe et les écrans système sensibles sont exclus.</string>
+    <string name="app_name">Gowal</string>
+    <string name="control_pin">120411</string>
+    <string name="control_pin_notice">Code à saisir sur le téléphone contrôleur : %1$s</string>
+    <string name="accessibility_service_label">Pilotage distant Gowal</string>
+    <string name="accessibility_service_description">Permet à un contrôleur autorisé par l’utilisateur de toucher, balayer et saisir du texte pendant une session Gowal explicitement démarrée. Les champs de mot de passe et les écrans système sensibles sont exclus.</string>
 </resources>

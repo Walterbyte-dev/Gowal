@@ -55,7 +55,17 @@ final class LocalSignalingServer implements SignalTransport {
                 }
 
                 send(new JSONObject().put("type", "joined").put("room", room));
-                listener.onMessage(new JSONObject().put("type", "peer_joined"));
+                JSONObject profile = join.optJSONObject("profile");
+                if (profile != null) {
+                    profile = new JSONObject()
+                        .put("name", profile.optString("name").trim().substring(
+                            0, Math.min(40, profile.optString("name").trim().length())))
+                        .put("avatar", profile.optString("avatar").length() <= 33_000
+                            ? profile.optString("avatar") : "");
+                }
+                JSONObject peerJoined = new JSONObject().put("type", "peer_joined");
+                if (profile != null) peerJoined.put("profile", profile);
+                listener.onMessage(peerJoined);
                 String line;
                 while (!closed && (line = reader.readLine()) != null) {
                     listener.onMessage(new JSONObject(line));

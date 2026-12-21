@@ -18,14 +18,16 @@ final class LocalSignalingClient implements SignalTransport {
 
     private final String host;
     private final String room;
+    private final JSONObject profile;
     private final Listener listener;
     private volatile boolean closed;
     private Socket socket;
     private BufferedWriter writer;
 
-    LocalSignalingClient(String host, String room, Listener listener) {
+    LocalSignalingClient(String host, String room, JSONObject profile, Listener listener) {
         this.host = host;
         this.room = room;
+        this.profile = profile;
         this.listener = listener;
     }
 
@@ -41,7 +43,8 @@ final class LocalSignalingClient implements SignalTransport {
                 send(new JSONObject()
                     .put("type", "join")
                     .put("role", "viewer")
-                    .put("room", room));
+                    .put("room", room)
+                    .put("profile", profile));
                 String line;
                 while (!closed && (line = reader.readLine()) != null) {
                     listener.onMessage(new JSONObject(line));

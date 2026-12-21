@@ -1,103 +1,331 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#0C1223"
-    android:fillViewport="true">
+    android:background="#0B1020"
+    android:orientation="vertical">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:gravity="center_vertical"
         android:orientation="vertical"
-        android:gravity="center"
-        android:padding="24dp">
+        android:paddingStart="22dp"
+        android:paddingTop="24dp"
+        android:paddingEnd="22dp"
+        android:paddingBottom="16dp">
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="VisionPartage"
+            android:text="Gowal"
             android:textColor="#FFFFFF"
             android:textSize="30sp"
             android:textStyle="bold" />
 
         <TextView
-            android:layout_width="match_parent"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:layout_marginBottom="24dp"
-            android:text="Le partage ne démarre qu'après votre consentement."
-            android:textAlignment="center"
-            android:textColor="#BAC3D6" />
-
-        <EditText
-            android:id="@+id/server_url"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:hint="Serveur WSS (wss://domaine/ws)"
-            android:inputType="textUri"
-            android:textColor="#FFFFFF"
-            android:textColorHint="#7F8AA3" />
-
-        <EditText
-            android:id="@+id/room_code"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:hint="Code de la salle"
-            android:inputType="textCapCharacters"
-            android:textColor="#FFFFFF"
-            android:textColorHint="#7F8AA3" />
-
-        <Button
-            android:id="@+id/generate_room"
-            android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:layout_marginTop="12dp"
-            android:text="Générer une nouvelle salle" />
-
-        <CheckBox
-            android:id="@+id/allow_remote_control"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:buttonTint="#8D82FF"
-            android:text="Autoriser le spectateur à piloter ce téléphone"
-            android:textColor="#FFFFFF" />
-
-        <Button
-            android:id="@+id/accessibility_settings"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Activer l’accessibilité pour le pilotage" />
-
-        <Button
-            android:id="@+id/start_stop"
-            android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:layout_marginTop="12dp"
-            android:text="Partager via Render" />
-
-        <Button
-            android:id="@+id/start_local"
-            android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:layout_marginTop="12dp"
-            android:text="Partager sans Internet (Wi-Fi local)" />
-
-        <Button
-            android:id="@+id/receive_local"
-            android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:layout_marginTop="8dp"
-            android:text="Recevoir depuis un autre téléphone" />
-
-        <TextView
-            android:id="@+id/status"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:text="Prêt"
-            android:textAlignment="center"
-            android:textColor="#FFFFFF" />
+            android:layout_marginTop="4dp"
+            android:text="Partage d’écran, en toute simplicité"
+            android:textColor="#AAB6D2"
+            android:textSize="14sp" />
     </LinearLayout>
-</ScrollView>
+
+    <LinearLayout
+        android:id="@+id/tab_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="#121A2D"
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp">
+
+        <Button
+            android:id="@+id/tab_home"
+            android:layout_width="0dp"
+            android:layout_height="52dp"
+            android:layout_weight="1"
+            android:text="Accueil"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF" />
+
+        <Button
+            android:id="@+id/tab_manual"
+            android:layout_width="0dp"
+            android:layout_height="52dp"
+            android:layout_weight="1"
+            android:text="Guide"
+            android:textAllCaps="false"
+            android:textColor="#AAB6D2" />
+
+        <Button
+            android:id="@+id/tab_about"
+            android:layout_width="0dp"
+            android:layout_height="52dp"
+            android:layout_weight="1"
+            android:text="À propos"
+            android:textAllCaps="false"
+            android:textColor="#AAB6D2" />
+    </LinearLayout>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <ScrollView
+            android:id="@+id/page_home"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fillViewport="true">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="20dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="#151F35"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:padding="16dp">
+
+                    <ImageView
+                        android:id="@+id/profile_photo"
+                        android:layout_width="64dp"
+                        android:layout_height="64dp"
+                        android:background="#273550"
+                        android:contentDescription="Photo de profil"
+                        android:scaleType="centerCrop"
+                        android:src="@android:drawable/ic_menu_myplaces" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="14dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Ton profil"
+                            android:textColor="#FFFFFF"
+                            android:textSize="18sp"
+                            android:textStyle="bold" />
+
+                        <EditText
+                            android:id="@+id/profile_name"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:hint="Ton nom"
+                            android:inputType="textPersonName|textCapWords"
+                            android:maxLength="40"
+                            android:singleLine="true"
+                            android:textColor="#FFFFFF"
+                            android:textColorHint="#91A0BC" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/choose_photo"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="8dp"
+                    android:text="Choisir une photo de profil"
+                    android:textAllCaps="false" />
+
+                <Button
+                    android:id="@+id/save_profile"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:text="Enregistrer mon profil"
+                    android:textAllCaps="false" />
+
+                <TextView
+                    android:id="@+id/profile_status"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="Profil enregistré uniquement sur cet appareil."
+                    android:textColor="#91A0BC"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="24dp"
+                    android:text="Démarrer un partage"
+                    android:textColor="#FFFFFF"
+                    android:textSize="20sp"
+                    android:textStyle="bold" />
+
+                <EditText
+                    android:id="@+id/server_url"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:hint="Serveur sécurisé (wss://…/ws)"
+                    android:inputType="textUri"
+                    android:textColor="#FFFFFF"
+                    android:textColorHint="#91A0BC" />
+
+                <EditText
+                    android:id="@+id/room_code"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:hint="Code de la salle"
+                    android:inputType="textCapCharacters"
+                    android:textColor="#FFFFFF"
+                    android:textColorHint="#91A0BC" />
+
+                <Button
+                    android:id="@+id/generate_room"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:text="Générer un code de salle"
+                    android:textAllCaps="false" />
+
+                <CheckBox
+                    android:id="@+id/allow_remote_control"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:buttonTint="#58C8FF"
+                    android:text="Autoriser le pilotage distant"
+                    android:textColor="#FFFFFF" />
+
+                <TextView
+                    android:id="@+id/control_pin_notice"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:layout_marginBottom="4dp"
+                    android:text="@string/control_pin_notice"
+                    android:textColor="#91A0BC"
+                    android:textSize="13sp" />
+
+                <Button
+                    android:id="@+id/accessibility_settings"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Configurer l’accessibilité Android"
+                    android:textAllCaps="false" />
+
+                <Button
+                    android:id="@+id/start_stop"
+                    android:layout_width="match_parent"
+                    android:layout_height="54dp"
+                    android:layout_marginTop="8dp"
+                    android:backgroundTint="#326BFF"
+                    android:text="Partager via Render"
+                    android:textAllCaps="false"
+                    android:textColor="#FFFFFF" />
+
+                <Button
+                    android:id="@+id/start_local"
+                    android:layout_width="match_parent"
+                    android:layout_height="54dp"
+                    android:layout_marginTop="8dp"
+                    android:backgroundTint="#176F68"
+                    android:text="Partager en Wi-Fi local"
+                    android:textAllCaps="false"
+                    android:textColor="#FFFFFF" />
+
+                <Button
+                    android:id="@+id/receive_local"
+                    android:layout_width="match_parent"
+                    android:layout_height="50dp"
+                    android:layout_marginTop="4dp"
+                    android:text="Recevoir / piloter un téléphone"
+                    android:textAllCaps="false" />
+
+                <TextView
+                    android:id="@+id/status"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:padding="12dp"
+                    android:text="Prêt à commencer"
+                    android:textColor="#C5D0E8"
+                    android:textSize="14sp" />
+            </LinearLayout>
+        </ScrollView>
+
+        <ScrollView
+            android:id="@+id/page_manual"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fillViewport="true"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="22dp">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Manuel d’utilisation"
+                    android:textColor="#FFFFFF"
+                    android:textSize="24sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:lineSpacingExtra="6dp"
+                    android:text="WIFI LOCAL — Sans Internet\n1. Sur l’hôte, touche « Partager en Wi-Fi local » et accepte la capture d’écran.\n2. Scanne le QR Wi-Fi affiché ou saisis le mot de passe réseau dans les réglages Wi-Fi du téléphone contrôleur.\n3. Ouvre « Recevoir / piloter », saisis le code de salle et connecte-toi.\n\nVIA RENDER — Par Internet\n1. Configure l’adresse WSS de ton serveur Render et un code de salle.\n2. Touche « Partager via Render » et autorise la capture.\n3. Depuis la page spectateur, rejoins la même salle.\n\nPILOTAGE\nLe pilotage est facultatif. Active l’accessibilité uniquement si tu souhaites autoriser les gestes distants. Le contrôleur doit saisir le code affiché à l’écran. Ce code fixe est partagé par toutes les installations : il ne remplace pas ton consentement. L’hôte peut arrêter le partage depuis l’app ou la notification.\n\nCONFIDENTIALITÉ\nTon nom et ta photo de profil restent enregistrés sur cet appareil; les informations de profil sont envoyées au correspondant pendant la connexion. Ne partage le code de salle qu’avec une personne de confiance."
+                    android:textColor="#C5D0E8"
+                    android:textSize="16sp" />
+            </LinearLayout>
+        </ScrollView>
+
+        <ScrollView
+            android:id="@+id/page_about"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fillViewport="true"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:padding="28dp">
+
+                <ImageView
+                    android:layout_width="96dp"
+                    android:layout_height="96dp"
+                    android:contentDescription="Icône Gowal"
+                    android:src="@mipmap/ic_launcher" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+                    android:text="Gowal"
+                    android:textColor="#FFFFFF"
+                    android:textSize="28sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:gravity="center"
+                    android:text="Partage d’écran et assistance à distance, en Wi-Fi local ou via Internet.\n\nVersion 1.3.0\n\nDéveloppé par Walter storm"
+                    android:textColor="#C5D0E8"
+                    android:textSize="16sp" />
+            </LinearLayout>
+        </ScrollView>
+    </FrameLayout>
+</LinearLayout>
