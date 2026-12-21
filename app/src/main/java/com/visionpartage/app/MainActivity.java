@@ -3,6 +3,7 @@ package com.visionpartage.app;
 
 import android.Manifest;
 import android.app.Activity;
+import android.net.wifi.WifiConfiguration;
 import android.net.wifi.WifiManager;
 import android.os.Handler;
 import android.os.Looper;
