@@ -10,7 +10,7 @@ import okhttp3.Response;
 import okhttp3.WebSocket;
 import okhttp3.WebSocketListener;
 
-final class SignalingClient {
+final class SignalingClient implements SignalTransport {
     interface Listener {
         void onMessage(JSONObject message);
         void onError(String message);
@@ -58,11 +58,13 @@ final class SignalingClient {
         });
     }
 
-    void send(JSONObject message) {
+    @Override
+    public void send(JSONObject message) {
         if (socket != null) socket.send(message.toString());
     }
 
-    void close() {
+    @Override
+    public void close() {
         if (socket != null) socket.close(1000, "Sharing stopped");
     }
 

@@ -34,6 +34,8 @@ import org.webrtc.SdpObserver;
 import java.util.Collections;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 
 public class ScreenShareService extends Service {
     public static final String ACTION_START = "com.visionpartage.action.START";
@@ -43,11 +45,12 @@ public class ScreenShareService extends Service {
     public static final String EXTRA_SERVER = "server";
     public static final String EXTRA_ROOM = "room";
     public static final String EXTRA_ALLOW_CONTROL = "allow_control";
+    public static final String EXTRA_LOCAL_MODE = "local_mode";
 
     private static final String CHANNEL_ID = "visionpartage_share";
     private static final int NOTIFICATION_ID = 741;
 
-    private SignalingClient signaling;
+    private SignalTransport signaling;
     private PeerConnectionFactory peerConnectionFactory;
     private PeerConnection peerConnection;
     private EglBase eglBase;
@@ -56,6 +59,9 @@ public class ScreenShareService extends Service {
     private VideoSource videoSource;
     private DataChannel remoteControlChannel;
     private boolean allowRemoteControl;
+    private boolean localMode;
+    private boolean remoteDescriptionSet;
+    private final List<IceCandidate> pendingIceCandidates = new ArrayList<>();
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
@@ -73,6 +79,7 @@ public class ScreenShareService extends Service {
         String server = intent.getStringExtra(EXTRA_SERVER);
         String room = intent.getStringExtra(EXTRA_ROOM);
         allowRemoteControl = intent.getBooleanExtra(EXTRA_ALLOW_CONTROL, false);
+        localMode = intent.getBooleanExtra(EXTRA_LOCAL_MODE, false);
         if (resultCode == 0 || data == null || server == null || room == null) {
             stopSelf();
             return START_NOT_STICKY;
@@ -111,26 +118,27 @@ public class ScreenShareService extends Service {
         VideoTrack videoTrack = peerConnectionFactory.createVideoTrack("screen", videoSource);
         videoTrack.setEnabled(true);
 
-        PeerConnection.IceServer stun = PeerConnection.IceServer.builder(
-            "stun:stun.l.google.com:19302").createIceServer();
         PeerConnection.RTCConfiguration configuration =
-            new PeerConnection.RTCConfiguration(Collections.singletonList(stun));
+            new PeerConnection.RTCConfiguration(localMode
+                ? Collections.emptyList()
+                : Collections.singletonList(PeerConnection.IceServer.builder(
+                    "stun:stun.l.google.com:19302").createIceServer()));
         configuration.sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN;
 
         peerConnection = peerConnectionFactory.createPeerConnection(
             configuration,
         new EmptyPeerObserver() {
             @Override public void onIceCandidate(IceCandidate candidate) {
-                    try {
-                        JSONObject ice = new JSONObject()
-                            .put("type", "ice")
+                try {
+                    JSONObject ice = new JSONObject()
+                        .put("type", "ice")
                         .put("candidate", candidate.sdp)
                         .put("sdpMid", candidate.sdpMid)
                         .put("sdpMLineIndex", candidate.sdpMLineIndex);
-                        signaling.send(ice);
-                    } catch (Exception ignored) {}
-                }
-            });
+                    if (signaling != null) signaling.send(ice);
+                } catch (Exception ignored) {}
+            }
+        });
 
         if (peerConnection == null) {
             stopSelf();
@@ -162,19 +170,28 @@ public class ScreenShareService extends Service {
         }
         peerConnection.addTrack(videoTrack, Collections.singletonList("screen"));
 
-        signaling = new SignalingClient(new SignalingClient.Listener() {
-            @Override
-            public void onMessage(JSONObject message) {
-                handleMessage(message);
-            }
-
-            @Override
-            public void onError(String message) {}
-
-            @Override
-            public void onClosed() {}
-        });
-        signaling.connect(server, room);
+        if (localMode) {
+            LocalSignalingServer localServer = new LocalSignalingServer(room,
+                new LocalSignalingServer.Listener() {
+                    @Override public void onMessage(JSONObject message) {
+                        handleMessage(message);
+                    }
+                    @Override public void onError(String message) {}
+                    @Override public void onClosed() {}
+                });
+            signaling = localServer;
+            localServer.start();
+        } else {
+            SignalingClient remoteClient = new SignalingClient(new SignalingClient.Listener() {
+                @Override public void onMessage(JSONObject message) {
+                    handleMessage(message);
+                }
+                @Override public void onError(String message) {}
+                @Override public void onClosed() {}
+            });
+            signaling = remoteClient;
+            remoteClient.connect(server, room);
+        }
     }
 
     private void handleMessage(JSONObject message) {
@@ -183,25 +200,31 @@ public class ScreenShareService extends Service {
             if ("peer_joined".equals(type)) {
                 createOffer();
             } else if ("offer".equals(type)) {
-                peerConnection.setRemoteDescription(
-                    new EmptySdpObserver(),
-                    new SessionDescription(
-                        SessionDescription.Type.OFFER,
-                        message.getString("sdp")));
-                createAnswer();
+                setRemoteDescription(SessionDescription.Type.OFFER, message.getString("sdp"));
             } else if ("answer".equals(type)) {
-                peerConnection.setRemoteDescription(
-                    new EmptySdpObserver(),
-                    new SessionDescription(
-                        SessionDescription.Type.ANSWER,
-                        message.getString("sdp")));
+                setRemoteDescription(SessionDescription.Type.ANSWER, message.getString("sdp"));
             } else if ("ice".equals(type)) {
-                peerConnection.addIceCandidate(new IceCandidate(
+                IceCandidate candidate = new IceCandidate(
                     message.optString("sdpMid", "0"),
                     message.optInt("sdpMLineIndex", 0),
-                    message.getString("candidate")));
+                    message.getString("candidate"));
+                if (remoteDescriptionSet) peerConnection.addIceCandidate(candidate);
+                else pendingIceCandidates.add(candidate);
             }
         } catch (Exception ignored) {}
+    }
+
+    private void setRemoteDescription(SessionDescription.Type type, String sdp) {
+        peerConnection.setRemoteDescription(new EmptySdpObserver() {
+            @Override
+            public void onSetSuccess() {
+                remoteDescriptionSet = true;
+                while (!pendingIceCandidates.isEmpty()) {
+                    peerConnection.addIceCandidate(pendingIceCandidates.remove(0));
+                }
+                if (type == SessionDescription.Type.OFFER) createAnswer();
+            }
+        }, new SessionDescription(type, sdp));
     }
 
     private boolean isAllowedControlCommand(JSONObject command) {

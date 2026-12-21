@@ -15,6 +15,22 @@ Application Android de partage d'écran consensuel avec diffusion WebRTC.
 Le serveur ne reçoit que les messages de négociation WebRTC. Le média circule directement entre les appareils via WebRTC.
 Le pilotage à distance est désactivé par défaut. Quand l'utilisateur l'autorise, le spectateur peut toucher, balayer et saisir du texte dans les champs non protégés. Les champs de mot de passe, les paramètres Android et les écrans système courants de permission sont exclus. Arrêter le partage ferme aussi le canal de pilotage. Ne communiquez le code de salle qu'à la personne autorisée : toute personne qui le possède peut rejoindre la session.
 
+L'application inclut aussi un mode Wi-Fi local hors ligne entre deux téléphones Android; ce mode n'utilise pas Render. Le mode **Partager via Render** reste disponible pour les connexions par Internet.
+
+## Partage Wi-Fi local hors ligne
+
+Le mode local utilise un point d'accès Wi-Fi temporaire créé par Android et ne contacte pas Render ni Internet.
+
+1. Sur le téléphone qui partage, appuyez sur **Partager sans Internet (Wi-Fi local)**.
+2. Autorisez les appareils à proximité (Android 13+) ou la permission de localisation demandée par Android (versions plus anciennes).
+3. Rejoignez le réseau VisionPartage affiché dans la boîte de dialogue et notez son mot de passe et le code de salle.
+4. Sur le deuxième téléphone Android, installez la même app, rejoignez le réseau via les réglages Wi-Fi, puis appuyez sur **Recevoir depuis un autre téléphone**.
+5. Vérifiez l'adresse IP de l'hôte (l'adresse de passerelle du Wi-Fi est préremplie), saisissez le code de salle, puis connectez-vous.
+
+L'hôte doit garder VisionPartage ouvert durant le partage. **Arrêter le partage** ferme le flux et le point d'accès temporaire. Le mode Render existant reste disponible avec **Partager via Render**.
+
+Le mode Wi-Fi local nécessite Android 8 (API 26) ou ultérieur. Il ne fonctionne pas sur les versions Android plus anciennes.
+
 ## Serveur
 
 ### Déployer sur Render

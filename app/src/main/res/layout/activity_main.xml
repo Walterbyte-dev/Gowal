@@ -75,7 +75,21 @@
             android:layout_width="match_parent"
             android:layout_height="52dp"
             android:layout_marginTop="12dp"
-            android:text="Commencer le partage" />
+            android:text="Partager via Render" />
+
+        <Button
+            android:id="@+id/start_local"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginTop="12dp"
+            android:text="Partager sans Internet (Wi-Fi local)" />
+
+        <Button
+            android:id="@+id/receive_local"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginTop="8dp"
+            android:text="Recevoir depuis un autre téléphone" />
 
         <TextView
             android:id="@+id/status"
