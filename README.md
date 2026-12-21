@@ -17,6 +17,18 @@ Le pilotage à distance est désactivé par défaut. Quand l'utilisateur l'autor
 
 ## Serveur
 
+### Déployer sur Render
+
+1. Connectez-vous à Render et choisissez **New → Blueprint**.
+2. Reliez le dépôt GitHub `leopoldinenganbouo-prog/VisionPartage` et sélectionnez la branche `main`.
+3. Vérifiez le service `visionpartage` défini dans `render.yaml`, puis choisissez **Apply**.
+4. Attendez la fin du déploiement. Render fournit une adresse `https://...onrender.com`.
+5. Dans l'application Android et la page spectateur, utilisez l'adresse WebSocket `wss://...onrender.com/ws`.
+
+La page spectateur est disponible à l'adresse HTTPS du service, sans `/ws`. Le plan gratuit peut mettre le service en veille lorsqu'il est inactif; la première connexion après une veille peut prendre un moment.
+
+Le serveur de signalisation est accessible publiquement sur Internet. Il relaie les négociations et protège les sessions uniquement par leur code de salle; ne partagez ce code qu'avec les personnes autorisées.
+
 ```bash
 cd server
 npm install

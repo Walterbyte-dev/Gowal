@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: visionpartage
+    runtime: docker
+    plan: free
+    dockerContext: ./server
+    dockerfilePath: ./server/Dockerfile
+    healthCheckPath: /health
+    autoDeploy: true
