@@ -60,7 +60,7 @@ public class RemoteControlAccessibilityService extends AccessibilityService {
             !unitCoordinate(endX) || !unitCoordinate(endY)) return;
 
         WindowManager windowManager =
-            (WindowManager) service.getSystemService(WINDOW_SERVICE);
+            (WindowManager) getSystemService(WINDOW_SERVICE);
         DisplayMetrics metrics = new DisplayMetrics();
         windowManager.getDefaultDisplay().getRealMetrics(metrics);
         float x1 = startX * metrics.widthPixels;
