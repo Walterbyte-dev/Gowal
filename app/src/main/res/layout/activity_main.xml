@@ -15,7 +15,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="VisionPartage"
+            android:text="Gowal"
             android:textColor="#FFFFFF"
             android:textSize="30sp"
             android:textStyle="bold" />
@@ -48,6 +48,47 @@
             android:textColor="#FFFFFF"
             android:textColorHint="#7F8AA3" />
 
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:id="@+id/profile_avatar"
+                android:layout_width="64dp"
+                android:layout_height="64dp"
+                android:contentDescription="Photo de profil"
+                android:scaleType="centerCrop"
+                android:background="@drawable/profile_placeholder"
+                android:clipToOutline="true" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <EditText
+                    android:id="@+id/profile_name"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:hint="Nom du profil"
+                    android:inputType="textPersonName"
+                    android:maxLength="48"
+                    android:textColor="#FFFFFF"
+                    android:textColorHint="#7F8AA3" />
+
+                <Button
+                    android:id="@+id/select_profile"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Choisir une photo" />
+            </LinearLayout>
+        </LinearLayout>
+
         <Button
             android:id="@+id/generate_room"
             android:layout_width="match_parent"
@@ -63,6 +104,33 @@
             android:buttonTint="#8D82FF"
             android:text="Autoriser le spectateur à piloter ce téléphone"
             android:textColor="#FFFFFF" />
+
+        <LinearLayout
+            android:id="@+id/controller_profile"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <ImageView
+                android:id="@+id/controller_avatar"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="@drawable/profile_placeholder"
+                android:clipToOutline="true"
+                android:scaleType="centerCrop" />
+
+            <TextView
+                android:id="@+id/controller_profile_name"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_weight="1"
+                android:textColor="#FFFFFF"
+                android:textStyle="bold" />
+        </LinearLayout>
 
         <Button
             android:id="@+id/accessibility_settings"
@@ -83,6 +151,24 @@
             android:layout_height="52dp"
             android:layout_marginTop="12dp"
             android:text="Partager sans Internet (Wi-Fi local)" />
+
+        <EditText
+            android:id="@+id/controller_password"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginTop="12dp"
+            android:hint="Code d’accès Render"
+            android:inputType="textPassword"
+            android:textColor="#FFFFFF"
+            android:textColorHint="#7F8AA3" />
+
+        <Button
+            android:id="@+id/pilot_render"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginTop="8dp"
+            android:enabled="false"
+            android:text="Vérifier et ouvrir Render" />
 
         <Button
             android:id="@+id/receive_local"

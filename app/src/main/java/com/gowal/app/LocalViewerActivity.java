@@ -1,4 +1,4 @@
-package com.visionpartage.app;
+package com.gowal.app;
 
 import android.content.Context;
 import android.content.Intent;
@@ -78,7 +78,7 @@ public class LocalViewerActivity extends ComponentActivity {
         root.addView(title);
 
         TextView help = new TextView(this);
-        help.setText("Connecte-toi au Wi-Fi VisionPartage créé par l'autre téléphone, puis rejoins sa salle.");
+        help.setText("Connecte-toi au Wi-Fi Gowal créé par l'autre téléphone, puis rejoins sa salle.");
         help.setTextColor(Color.LTGRAY);
         help.setPadding(0, 12, 0, 12);
         root.addView(help);
@@ -235,6 +235,42 @@ public class LocalViewerActivity extends ComponentActivity {
         String type = message.optString("type");
         if ("joined".equals(type)) {
             status.setText("Connecté. En attente de la vidéo…");
+            android.content.SharedPreferences prefs = getSharedPreferences(
+                "gowal", Context.MODE_PRIVATE);
+            try {
+                JSONObject profile = new JSONObject()
+                    .put("name", prefs.getString("profile_name", "Contrôleur Gowal"))
+                    .put("avatar", prefs.getString("profile_avatar", ""));
+                signaling.send(new JSONObject()
+                    .put("type", "profile")
+                    .put("profile", profile));
+            } catch (Exception ignored) {}
+        } else if ("profile".equals(type)) {
+            JSONObject profile = message.optJSONObject("profile");
+            if (profile != null) {
+                status.setText("Hôte : " + profile.optString("name", "Hôte Gowal"));
+            }
+        } else if ("disconnect_request".equals(type)) {
+            new android.app.AlertDialog.Builder(this)
+                .setTitle("Fin du partage")
+                .setMessage("L’hôte souhaite arrêter le partage.")
+                .setPositiveButton("Accepter", (dialog, which) -> {
+                    try {
+                        signaling.send(new JSONObject()
+                            .put("type", "disconnect_response")
+                            .put("accepted", true));
+                    } catch (Exception ignored) {}
+                    finish();
+                })
+                .setNegativeButton("Refuser", (dialog, which) -> {
+                    try {
+                        signaling.send(new JSONObject()
+                            .put("type", "disconnect_response")
+                            .put("accepted", false));
+                    } catch (Exception ignored) {}
+                })
+                .setCancelable(false)
+                .show();
         } else if ("offer".equals(type)) {
             peer.setRemoteDescription(new EmptySdpObserver() {
                 @Override public void onSetSuccess() {
@@ -243,17 +279,34 @@ public class LocalViewerActivity extends ComponentActivity {
                     }
                     peer.createAnswer(new SdpObserver() {
                         @Override public void onCreateSuccess(SessionDescription answer) {
-                            peer.setLocalDescription(new EmptySdpObserver(), answer);
-                            try {
-                                signaling.send(new JSONObject()
-                                    .put("type", "answer")
-                                    .put("sdp", answer.description));
-                            } catch (Exception ignored) {}
+                            peer.setLocalDescription(new EmptySdpObserver() {
+                                @Override public void onSetSuccess() {
+                                    try {
+                                        signaling.send(new JSONObject()
+                                            .put("type", "answer")
+                                            .put("sdp", answer.description));
+                                    } catch (Exception exception) {
+                                        runOnUiThread(() -> status.setText(
+                                            "Impossible d'envoyer la réponse WebRTC."));
+                                    }
+                                }
+                                @Override public void onSetFailure(String error) {
+                                    runOnUiThread(() -> status.setText(
+                                        "Impossible de préparer la réponse WebRTC : " + error));
+                                }
+                            }, answer);
                         }
                         @Override public void onSetSuccess() {}
-                        @Override public void onCreateFailure(String error) {}
+                        @Override public void onCreateFailure(String error) {
+                            runOnUiThread(() -> status.setText(
+                                "Impossible de créer la réponse WebRTC : " + error));
+                        }
                         @Override public void onSetFailure(String error) {}
                     }, new org.webrtc.MediaConstraints());
+                }
+                @Override public void onSetFailure(String error) {
+                    runOnUiThread(() -> status.setText(
+                        "Description WebRTC de l'hôte refusée : " + error));
                 }
             }, new SessionDescription(SessionDescription.Type.OFFER, message.optString("sdp")));
         } else if ("ice".equals(type)) {

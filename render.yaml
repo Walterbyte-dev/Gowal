@@ -1,9 +1,12 @@
 services:
   - type: web
-    name: visionpartage
+    name: gowal
     runtime: docker
     plan: free
     dockerContext: ./server
     dockerfilePath: ./server/Dockerfile
     healthCheckPath: /health
     autoDeploy: true
+    envVars:
+      - key: CONTROLLER_PASSWORD
+        sync: false

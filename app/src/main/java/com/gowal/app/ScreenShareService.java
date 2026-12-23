@@ -1,4 +1,4 @@
-package com.visionpartage.app;
+package com.gowal.app;
 
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -9,6 +9,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.media.projection.MediaProjection;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.IBinder;
 import android.util.DisplayMetrics;
 import android.view.WindowManager;
@@ -38,16 +40,19 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class ScreenShareService extends Service {
-    public static final String ACTION_START = "com.visionpartage.action.START";
-    public static final String ACTION_STOP = "com.visionpartage.action.STOP";
+    private static volatile boolean running;
+    public static final String ACTION_START = "com.gowal.action.START";
+    public static final String ACTION_STOP = "com.gowal.action.STOP";
     public static final String EXTRA_RESULT_CODE = "result_code";
     public static final String EXTRA_DATA = "data";
     public static final String EXTRA_SERVER = "server";
     public static final String EXTRA_ROOM = "room";
     public static final String EXTRA_ALLOW_CONTROL = "allow_control";
     public static final String EXTRA_LOCAL_MODE = "local_mode";
+    public static final String EXTRA_PROFILE_NAME = "profile_name";
+    public static final String EXTRA_PROFILE_AVATAR = "profile_avatar";
 
-    private static final String CHANNEL_ID = "visionpartage_share";
+    private static final String CHANNEL_ID = "gowal_share";
     private static final int NOTIFICATION_ID = 741;
 
     private SignalTransport signaling;
@@ -61,12 +66,37 @@ public class ScreenShareService extends Service {
     private boolean allowRemoteControl;
     private boolean localMode;
     private boolean remoteDescriptionSet;
+    private boolean disconnectRequestPending;
+    private String profileName = "Hôte Gowal";
+    private String profileAvatar = "";
     private final List<IceCandidate> pendingIceCandidates = new ArrayList<>();
+
+    static boolean isRunning() {
+        return running;
+    }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && ACTION_STOP.equals(intent.getAction())) {
-            stopSelf();
+            if (signaling == null) {
+                sendBroadcast(new Intent("com.gowal.app.DISCONNECT_ACCEPTED")
+                    .setPackage(getPackageName()));
+                stopSelf();
+                return START_NOT_STICKY;
+            }
+            if (signaling != null && !disconnectRequestPending) {
+                disconnectRequestPending = true;
+                try {
+                    signaling.send(new JSONObject().put("type", "disconnect_request"));
+                } catch (Exception ignored) {}
+                new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                    if (disconnectRequestPending) {
+                        sendBroadcast(new Intent("com.gowal.app.DISCONNECT_ACCEPTED")
+                            .setPackage(getPackageName()));
+                        stopSelf();
+                    }
+                }, 15000);
+            }
             return START_NOT_STICKY;
         }
 
@@ -80,11 +110,16 @@ public class ScreenShareService extends Service {
         String room = intent.getStringExtra(EXTRA_ROOM);
         allowRemoteControl = intent.getBooleanExtra(EXTRA_ALLOW_CONTROL, false);
         localMode = intent.getBooleanExtra(EXTRA_LOCAL_MODE, false);
+        profileName = intent.getStringExtra(EXTRA_PROFILE_NAME);
+        profileAvatar = intent.getStringExtra(EXTRA_PROFILE_AVATAR);
+        if (profileName == null || profileName.trim().isEmpty()) profileName = "Hôte Gowal";
+        if (profileAvatar == null) profileAvatar = "";
         if (resultCode == 0 || data == null || server == null || room == null) {
             stopSelf();
             return START_NOT_STICKY;
         }
 
+        running = true;
         startSharing(resultCode, data, server, room);
         return START_NOT_STICKY;
     }
@@ -101,7 +136,7 @@ public class ScreenShareService extends Service {
             .createPeerConnectionFactory();
 
         surfaceTextureHelper = SurfaceTextureHelper.create(
-            "VisionPartageCapture", eglBase.getEglBaseContext());
+            "GowalCapture", eglBase.getEglBaseContext());
         capturer = new ScreenCapturerAndroid(data, new MediaProjection.Callback() {
             @Override
             public void onStop() {
@@ -176,8 +211,12 @@ public class ScreenShareService extends Service {
                     @Override public void onMessage(JSONObject message) {
                         handleMessage(message);
                     }
-                    @Override public void onError(String message) {}
-                    @Override public void onClosed() {}
+                    @Override public void onError(String message) {
+                        signalFailure(message);
+                    }
+                    @Override public void onClosed() {
+                        stopSelf();
+                    }
                 });
             signaling = localServer;
             localServer.start();
@@ -186,19 +225,60 @@ public class ScreenShareService extends Service {
                 @Override public void onMessage(JSONObject message) {
                     handleMessage(message);
                 }
-                @Override public void onError(String message) {}
-                @Override public void onClosed() {}
+                @Override public void onError(String message) {
+                    signalFailure(message);
+                }
+                @Override public void onClosed() {
+                    stopSelf();
+                }
             });
             signaling = remoteClient;
             remoteClient.connect(server, room);
         }
+
+    }
+
+    private void signalFailure(String message) {
+        Intent failure = new Intent("com.gowal.app.SIGNALING_ERROR")
+            .setPackage(getPackageName())
+            .putExtra("message", message == null ? "Connexion de signalisation interrompue." : message);
+        sendBroadcast(failure);
+        stopSelf();
     }
 
     private void handleMessage(JSONObject message) {
         try {
             String type = message.optString("type");
             if ("peer_joined".equals(type)) {
+                JSONObject profile = new JSONObject()
+                    .put("name", profileName)
+                    .put("avatar", profileAvatar);
+                signaling.send(new JSONObject()
+                    .put("type", "profile")
+                    .put("profile", profile));
                 createOffer();
+            } else if ("profile".equals(type)) {
+                JSONObject profile = message.optJSONObject("profile");
+                if (profile != null) {
+                    Intent update = new Intent("com.gowal.app.CONTROLLER_PROFILE")
+                        .setPackage(getPackageName());
+                    update.putExtra("name", profile.optString("name", "Contrôleur Gowal"));
+                    update.putExtra("avatar", profile.optString("avatar", ""));
+                    sendBroadcast(update);
+                }
+            } else if ("disconnect_response".equals(type)) {
+                if (message.optBoolean("accepted", false)) {
+                    sendBroadcast(new Intent("com.gowal.app.DISCONNECT_ACCEPTED")
+                        .setPackage(getPackageName()));
+                    stopSelf();
+                } else {
+                    disconnectRequestPending = false;
+                    Intent refused = new Intent("com.gowal.app.DISCONNECT_REFUSED")
+                        .setPackage(getPackageName());
+                    sendBroadcast(refused);
+                }
+            } else if ("peer_left".equals(type)) {
+                stopSelf();
             } else if ("offer".equals(type)) {
                 setRemoteDescription(SessionDescription.Type.OFFER, message.getString("sdp"));
             } else if ("answer".equals(type)) {
@@ -223,6 +303,10 @@ public class ScreenShareService extends Service {
                     peerConnection.addIceCandidate(pendingIceCandidates.remove(0));
                 }
                 if (type == SessionDescription.Type.OFFER) createAnswer();
+            }
+            @Override
+            public void onSetFailure(String error) {
+                signalFailure("Description WebRTC distante refusée : " + error);
             }
         }, new SessionDescription(type, sdp));
     }
@@ -251,33 +335,55 @@ public class ScreenShareService extends Service {
         MediaConstraints constraints = new MediaConstraints();
         peerConnection.createOffer(new SdpObserver() {
             @Override public void onCreateSuccess(SessionDescription description) {
-                peerConnection.setLocalDescription(new EmptySdpObserver(), description);
-                try {
-                    signaling.send(new JSONObject()
-                        .put("type", "offer")
-                        .put("sdp", description.description));
-                } catch (Exception ignored) {}
+                peerConnection.setLocalDescription(new EmptySdpObserver() {
+                    @Override public void onSetSuccess() {
+                        sendDescription("offer", description);
+                    }
+                    @Override public void onSetFailure(String error) {
+                        signalFailure("Impossible de préparer l'offre WebRTC : " + error);
+                    }
+                }, description);
             }
             @Override public void onSetSuccess() {}
-            @Override public void onCreateFailure(String error) {}
-            @Override public void onSetFailure(String error) {}
+            @Override public void onCreateFailure(String error) {
+                signalFailure("Impossible de créer l'offre WebRTC : " + error);
+            }
+            @Override public void onSetFailure(String error) {
+                signalFailure("Impossible de définir l'offre WebRTC : " + error);
+            }
         }, constraints);
     }
 
     private void createAnswer() {
         peerConnection.createAnswer(new SdpObserver() {
             @Override public void onCreateSuccess(SessionDescription description) {
-                peerConnection.setLocalDescription(new EmptySdpObserver(), description);
-                try {
-                    signaling.send(new JSONObject()
-                        .put("type", "answer")
-                        .put("sdp", description.description));
-                } catch (Exception ignored) {}
+                peerConnection.setLocalDescription(new EmptySdpObserver() {
+                    @Override public void onSetSuccess() {
+                        sendDescription("answer", description);
+                    }
+                    @Override public void onSetFailure(String error) {
+                        signalFailure("Impossible de préparer la réponse WebRTC : " + error);
+                    }
+                }, description);
             }
             @Override public void onSetSuccess() {}
-            @Override public void onCreateFailure(String error) {}
-            @Override public void onSetFailure(String error) {}
+            @Override public void onCreateFailure(String error) {
+                signalFailure("Impossible de créer la réponse WebRTC : " + error);
+            }
+            @Override public void onSetFailure(String error) {
+                signalFailure("Impossible de définir la réponse WebRTC : " + error);
+            }
         }, new MediaConstraints());
+    }
+
+    private void sendDescription(String type, SessionDescription description) {
+        try {
+            signaling.send(new JSONObject()
+                .put("type", type)
+                .put("sdp", description.description));
+        } catch (Exception exception) {
+            signalFailure("Impossible d'envoyer la négociation WebRTC.");
+        }
     }
 
     private static class EmptySdpObserver implements SdpObserver {
@@ -304,6 +410,9 @@ public class ScreenShareService extends Service {
 
     @Override
     public void onDestroy() {
+        running = false;
+        sendBroadcast(new Intent("com.gowal.app.SHARING_STOPPED")
+            .setPackage(getPackageName()));
         if (signaling != null) signaling.close();
         if (remoteControlChannel != null) {
             remoteControlChannel.unregisterObserver();
@@ -353,7 +462,7 @@ public class ScreenShareService extends Service {
                 ? new Notification.Builder(this, CHANNEL_ID)
                 : new Notification.Builder(this);
         return builder
-            .setContentTitle("VisionPartage")
+            .setContentTitle("Gowal")
             .setContentText("Votre écran est partagé")
             .setSmallIcon(android.R.drawable.ic_menu_share)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel,

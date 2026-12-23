@@ -15,5 +15,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "VisionPartage"
+rootProject.name = "Gowal"
 include(":app")

@@ -37,6 +37,11 @@
             android:name=".LocalViewerActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".RenderViewerActivity"
+            android:exported="false"
+            android:hardwareAccelerated="true" />
+
         <service
             android:name=".ScreenShareService"
             android:exported="false"

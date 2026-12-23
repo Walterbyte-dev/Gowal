@@ -3,10 +3,10 @@ plugins {
     id("com.android.application")
 }
 
-val uploadStoreFile = providers.gradleProperty("VP_UPLOAD_STORE_FILE").orNull
-val uploadStorePassword = providers.gradleProperty("VP_UPLOAD_STORE_PASSWORD").orNull
-val uploadKeyAlias = providers.gradleProperty("VP_UPLOAD_KEY_ALIAS").orNull
-val uploadKeyPassword = providers.gradleProperty("VP_UPLOAD_KEY_PASSWORD").orNull
+val uploadStoreFile = providers.gradleProperty("GOWAL_UPLOAD_STORE_FILE").orNull
+val uploadStorePassword = providers.gradleProperty("GOWAL_UPLOAD_STORE_PASSWORD").orNull
+val uploadKeyAlias = providers.gradleProperty("GOWAL_UPLOAD_KEY_ALIAS").orNull
+val uploadKeyPassword = providers.gradleProperty("GOWAL_UPLOAD_KEY_PASSWORD").orNull
 val hasReleaseSigning = listOf(
     uploadStoreFile,
     uploadStorePassword,
@@ -15,11 +15,11 @@ val hasReleaseSigning = listOf(
 ).all { !it.isNullOrBlank() }
 
 android {
-    namespace = "com.visionpartage.app"
+    namespace = "com.gowal.app"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.visionpartage.app.parallel"
+        applicationId = "com.gowal.app.parallel"
         minSdk = 26
         targetSdk = 35
         versionCode = 5
@@ -61,7 +61,7 @@ tasks.configureEach {
     if (name == "bundleRelease" || name == "assembleRelease") {
         doFirst {
             check(hasReleaseSigning) {
-                "Configure VP_UPLOAD_STORE_FILE, VP_UPLOAD_STORE_PASSWORD, VP_UPLOAD_KEY_ALIAS, and VP_UPLOAD_KEY_PASSWORD in ~/.gradle/gradle.properties before building a release."
+                "Configure GOWAL_UPLOAD_STORE_FILE, GOWAL_UPLOAD_STORE_PASSWORD, GOWAL_UPLOAD_KEY_ALIAS, and GOWAL_UPLOAD_KEY_PASSWORD in ~/.gradle/gradle.properties before building a release."
             }
         }
     }

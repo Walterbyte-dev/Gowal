@@ -3,12 +3,17 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>VisionPartage - Spectateur</title>
+  <title>Gowal - Contrôle à distance</title>
   <style>
     :root { color-scheme: dark; font-family: system-ui, sans-serif; }
     body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #090d18; color: #fff; }
     main { width: min(960px, calc(100% - 32px)); text-align: center; }
-    .join { display: grid; grid-template-columns: 1fr 180px auto; gap: 10px; margin: 20px 0; }
+    .join { display: grid; grid-template-columns: 1fr 180px 180px auto; gap: 10px; margin: 20px 0; }
+    .profiles { display: flex; justify-content: center; gap: 18px; margin: 12px 0; }
+    .profile { display: grid; grid-template-columns: 48px auto; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 12px; background: #151c2d; text-align: left; }
+    .profile img { width: 48px; height: 48px; border-radius: 50%; object-fit: cover; background: #6757e8; }
+    .profile-name { font-weight: 700; }
+    .profile-role { color: #bac3d6; font-size: 12px; }
     input, button { border: 1px solid #36415b; border-radius: 8px; padding: 12px; font: inherit; }
     input { background: #151c2d; color: #fff; }
     button { background: #6757e8; color: #fff; cursor: pointer; }
@@ -22,11 +27,16 @@
 </head>
 <body>
 <main>
-  <h1>VisionPartage</h1>
+  <h1>Gowal</h1>
   <div class="join">
     <input id="server" placeholder="wss://domaine/ws" value="">
     <input id="room" placeholder="Code salle" maxlength="64">
+    <input id="password" type="password" placeholder="Mot de passe contrôleur">
     <button id="join">Rejoindre</button>
+  </div>
+  <div class="profiles">
+    <div class="profile"><img id="host-avatar" alt=""><div><div class="profile-role">Hôte</div><div id="host-name" class="profile-name">En attente</div></div></div>
+    <div class="profile"><img id="controller-avatar" alt=""><div><div class="profile-role">Contrôleur</div><div id="controller-name" class="profile-name">Contrôleur Gowal</div></div></div>
   </div>
   <div id="status">Entrez le code de la salle.</div>
   <div id="controls">
@@ -42,10 +52,43 @@
   const video = document.getElementById("screen");
   const controls = document.getElementById("controls");
   const textInput = document.getElementById("remote-text");
+  if (location.protocol === "https:") {
+    serverInput.value = location.origin.replace(/^https:/, "wss:") + "/ws";
+  }
   let socket;
   let peer;
   let controlChannel;
   let pointerStart;
+  let pendingIce = [];
+  let sessionTicket = null;
+
+  function applyGowalProfile(profile) {
+    const name = document.getElementById("controller-name");
+    const avatar = document.getElementById("controller-avatar");
+    name.textContent = profile.name || "Contrôleur Gowal";
+    if (profile.avatar) avatar.src = "data:image/jpeg;base64," + profile.avatar;
+  }
+  window.applyGowalProfile = applyGowalProfile;
+  window.gowalStartSession = session => {
+    serverInput.value = session.server;
+    roomInput.value = session.room;
+    sessionTicket = session.ticket;
+    applyGowalProfile(session.profile);
+    localStorage.setItem("gowalProfile", JSON.stringify(session.profile));
+    document.getElementById("join").click();
+    document.getElementById("password").value = "";
+    document.querySelector(".join").style.display = "none";
+  };
+  window.gowalCloseSession = () => {
+    if (controlChannel) controlChannel.close();
+    if (peer) peer.close();
+    if (socket) socket.close();
+    video.srcObject = null;
+  };
+  try {
+    const savedProfile = JSON.parse(localStorage.getItem("gowalProfile") || "null");
+    if (savedProfile) applyGowalProfile(savedProfile);
+  } catch (_) {}
 
   function send(message) {
     if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
@@ -59,13 +102,31 @@
 
   function normalizedPoint(event) {
     const bounds = video.getBoundingClientRect();
+    let left = bounds.left;
+    let top = bounds.top;
+    let width = bounds.width;
+    let height = bounds.height;
+    if (video.videoWidth && video.videoHeight) {
+      const videoRatio = video.videoWidth / video.videoHeight;
+      const boxRatio = bounds.width / bounds.height;
+      if (boxRatio > videoRatio) {
+        width = bounds.height * videoRatio;
+        left += (bounds.width - width) / 2;
+      } else {
+        height = bounds.width / videoRatio;
+        top += (bounds.height - height) / 2;
+      }
+    }
     return {
-      x: Math.max(0, Math.min(0.9999, (event.clientX - bounds.left) / bounds.width)),
-      y: Math.max(0, Math.min(0.9999, (event.clientY - bounds.top) / bounds.height))
+      x: Math.max(0, Math.min(0.9999, (event.clientX - left) / width)),
+      y: Math.max(0, Math.min(0.9999, (event.clientY - top) / height))
     };
   }
 
   function makePeer() {
+    if (peer) peer.close();
+    if (socket) socket.close();
+    pendingIce = [];
     peer = new RTCPeerConnection({
       iceServers: [{ urls: "stun:stun.l.google.com:19302" }]
     });
@@ -133,38 +194,113 @@
     textInput.value = "";
   };
 
-  document.getElementById("join").onclick = () => {
+  document.getElementById("join").onclick = async () => {
     const server = serverInput.value.trim();
     const room = roomInput.value.trim();
     if (!/^wss:\/\//i.test(server) || !/^[A-Za-z0-9_-]{4,64}$/.test(room)) {
       status.textContent = "Adresse ou code invalide.";
       return;
     }
+    let ticket = sessionTicket;
+    if (!ticket) {
+      const passwordInput = document.getElementById("password");
+      const password = passwordInput.value;
+      if (!password) {
+        status.textContent = "Saisissez le code contrôleur.";
+        return;
+      }
+      const signalingUrl = new URL(server);
+      if (signalingUrl.protocol !== "wss:" || signalingUrl.username || signalingUrl.password) {
+        status.textContent = "Adresse du serveur invalide.";
+        return;
+      }
+      const authUrl = new URL("/auth/controller", "https://" + signalingUrl.host);
+      status.textContent = "Vérification auprès du serveur…";
+      document.getElementById("join").disabled = true;
+      try {
+        const response = await fetch(authUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ password, room })
+        });
+        const result = await response.json();
+        if (!response.ok) {
+          status.textContent = result.error || "Authentification refusée.";
+          return;
+        }
+        ticket = result.ticket;
+        sessionTicket = ticket;
+        passwordInput.value = "";
+      } catch (_) {
+        status.textContent = "Impossible de vérifier le code auprès du serveur.";
+        return;
+      } finally {
+        passwordInput.value = "";
+        document.getElementById("join").disabled = false;
+      }
+    }
     makePeer();
     socket = new WebSocket(server);
-    socket.onopen = () => send({ type: "join", role: "viewer", room });
+    socket.onopen = () => {
+      send({ type: "join", role: "viewer", room, ticket });
+    };
     socket.onclose = () => { status.textContent = "Serveur déconnecté."; };
     socket.onerror = () => { status.textContent = "Impossible de joindre le serveur."; };
     socket.onmessage = async event => {
       const message = JSON.parse(event.data);
-      if (message.type === "joined") status.textContent = "Connecté à la salle.";
+      if (message.type === "joined") {
+        status.textContent = "Connecté à la salle.";
+        let profile = { name: "Contrôleur Gowal", avatar: "" };
+        try { profile = JSON.parse(localStorage.getItem("gowalProfile")) || profile; } catch (_) {}
+        send({ type: "profile", profile });
+      }
       if (message.type === "peer_joined") status.textContent = "Hôte trouvé.";
+      if (message.type === "profile") {
+        const profile = message.profile || {};
+        document.getElementById("host-name").textContent = profile.name || "Hôte Gowal";
+        if (profile.avatar) {
+          document.getElementById("host-avatar").src =
+            "data:image/jpeg;base64," + profile.avatar;
+        }
+      }
+      if (message.type === "disconnect_request") {
+        const accepted = window.confirm("L’hôte souhaite arrêter le partage. Fermer Gowal ?");
+        send({
+          type: "disconnect_response",
+          accepted
+        });
+        if (accepted) {
+          if (controlChannel) controlChannel.close();
+          if (peer) peer.close();
+          if (socket) socket.close();
+          video.srcObject = null;
+          controls.style.display = "none";
+          status.textContent = "Partage fermé.";
+        }
+      }
       if (message.type === "peer_left") {
         status.textContent = "L'hôte a arrêté le partage.";
         video.srcObject = null;
+        if (peer) peer.close();
+        peer = null;
+        if (controlChannel) controlChannel = null;
       }
       if (message.type === "offer") {
         await peer.setRemoteDescription({ type: "offer", sdp: message.sdp });
+        for (const candidate of pendingIce) await peer.addIceCandidate(candidate).catch(() => {});
+        pendingIce = [];
         const answer = await peer.createAnswer();
         await peer.setLocalDescription(answer);
         send({ type: "answer", sdp: answer.sdp });
       }
       if (message.type === "ice") {
-        await peer.addIceCandidate({
+        const candidate = {
           candidate: message.candidate,
           sdpMid: message.sdpMid,
           sdpMLineIndex: message.sdpMLineIndex
-        }).catch(() => {});
+        };
+        if (peer.remoteDescription) await peer.addIceCandidate(candidate).catch(() => {});
+        else pendingIce.push(candidate);
       }
       if (message.type === "error") status.textContent = message.message;
     };

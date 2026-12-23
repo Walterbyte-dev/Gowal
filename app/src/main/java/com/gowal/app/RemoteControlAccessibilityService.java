@@ -1,9 +1,11 @@
-package com.visionpartage.app;
+package com.gowal.app;
 
 import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.GestureDescription;
 import android.graphics.Path;
+import android.os.Handler;
 import android.os.Bundle;
+import android.os.Looper;
 import android.util.DisplayMetrics;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityNodeInfo;
@@ -31,13 +33,22 @@ public class RemoteControlAccessibilityService extends AccessibilityService {
         super.onDestroy();
     }
 
-    static boolean performRemoteAction(JSONObject command) {
+    static void performRemoteAction(JSONObject command) {
         RemoteControlAccessibilityService service = activeService;
-        if (service == null || service.isSensitiveWindow()) return false;
+        if (service == null) return;
+        new Handler(Looper.getMainLooper()).post(() ->
+            service.performRemoteActionOnMainThread(command));
+    }
+
+    private void performRemoteActionOnMainThread(JSONObject command) {
+        if (activeService != this || isSensitiveWindow()) return;
 
         String type = command.optString("type");
-        if ("text".equals(type)) return service.appendText(command.optString("value"));
-        if (!"tap".equals(type) && !"swipe".equals(type)) return false;
+        if ("text".equals(type)) {
+            appendText(command.optString("value"));
+            return;
+        }
+        if (!"tap".equals(type) && !"swipe".equals(type)) return;
 
         float startX = command.optDouble("x", -1) < 0
             ? -1 : (float) command.optDouble("x", -1);
@@ -46,7 +57,7 @@ public class RemoteControlAccessibilityService extends AccessibilityService {
         float endX = (float) command.optDouble("endX", startX);
         float endY = (float) command.optDouble("endY", startY);
         if (!unitCoordinate(startX) || !unitCoordinate(startY) ||
-            !unitCoordinate(endX) || !unitCoordinate(endY)) return false;
+            !unitCoordinate(endX) || !unitCoordinate(endY)) return;
 
         WindowManager windowManager =
             (WindowManager) service.getSystemService(WINDOW_SERVICE);
@@ -64,7 +75,7 @@ public class RemoteControlAccessibilityService extends AccessibilityService {
         GestureDescription gesture = new GestureDescription.Builder()
             .addStroke(new GestureDescription.StrokeDescription(path, 0, duration))
             .build();
-        return service.dispatchGesture(gesture, null, null);
+        dispatchGesture(gesture, null, null);
     }
 
     private boolean appendText(String value) {

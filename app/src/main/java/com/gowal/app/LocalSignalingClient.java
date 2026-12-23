@@ -1,4 +1,4 @@
-package com.visionpartage.app;
+package com.gowal.app;
 
 import org.json.JSONObject;
 
@@ -6,56 +6,45 @@ import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
-import java.net.ServerSocket;
+import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 
-final class LocalSignalingServer implements SignalTransport {
+final class LocalSignalingClient implements SignalTransport {
     interface Listener {
         void onMessage(JSONObject message);
         void onError(String error);
         void onClosed();
     }
 
-    static final int PORT = 8765;
+    private final String host;
     private final String room;
     private final Listener listener;
     private volatile boolean closed;
-    private ServerSocket serverSocket;
-    private Socket socket;
-    private BufferedWriter writer;
+    private volatile Socket socket;
+    private volatile BufferedWriter writer;
 
-    LocalSignalingServer(String room, Listener listener) {
+    LocalSignalingClient(String host, String room, Listener listener) {
+        this.host = host;
         this.room = room;
         this.listener = listener;
     }
 
-    void start() {
+    void connect() {
         Thread thread = new Thread(() -> {
-            try (ServerSocket server = new ServerSocket(PORT)) {
-                serverSocket = server;
-                Socket client = server.accept();
-                if (closed) {
-                    client.close();
-                    return;
-                }
-                socket = client;
+            try {
+                Socket connection = new Socket();
+                connection.connect(new InetSocketAddress(host, LocalSignalingServer.PORT), 5000);
+                socket = connection;
                 BufferedReader reader = new BufferedReader(new InputStreamReader(
-                    client.getInputStream(), StandardCharsets.UTF_8));
+                    socket.getInputStream(), StandardCharsets.UTF_8));
                 writer = new BufferedWriter(new OutputStreamWriter(
-                    client.getOutputStream(), StandardCharsets.UTF_8));
+                    socket.getOutputStream(), StandardCharsets.UTF_8));
 
-                String firstLine = reader.readLine();
-                JSONObject join = firstLine == null ? new JSONObject() : new JSONObject(firstLine);
-                if (!"join".equals(join.optString("type")) ||
-                    !"viewer".equals(join.optString("role")) ||
-                    !room.equals(join.optString("room"))) {
-                    send(new JSONObject().put("type", "error").put("message", "Invalid room"));
-                    return;
-                }
-
-                send(new JSONObject().put("type", "joined").put("room", room));
-                listener.onMessage(new JSONObject().put("type", "peer_joined"));
+                send(new JSONObject()
+                    .put("type", "join")
+                    .put("role", "viewer")
+                    .put("room", room));
                 String line;
                 while (!closed && (line = reader.readLine()) != null) {
                     listener.onMessage(new JSONObject(line));
@@ -66,7 +55,7 @@ final class LocalSignalingServer implements SignalTransport {
                 close();
                 listener.onClosed();
             }
-        }, "VisionPartageLocalSignalServer");
+        }, "GowalLocalSignalClient");
         thread.start();
     }
 
@@ -87,9 +76,6 @@ final class LocalSignalingServer implements SignalTransport {
         closed = true;
         try {
             if (socket != null) socket.close();
-        } catch (Exception ignored) {}
-        try {
-            if (serverSocket != null) serverSocket.close();
         } catch (Exception ignored) {}
     }
 }

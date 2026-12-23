@@ -1,4 +1,4 @@
-package com.visionpartage.app;
+package com.gowal.app;
 
 import androidx.annotation.NonNull;
 
