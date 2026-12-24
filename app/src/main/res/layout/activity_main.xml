@@ -1,189 +1,135 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#0C1223"
-    android:fillViewport="true">
+    android:orientation="vertical">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:background="@drawable/gowal_header_bg"
         android:orientation="vertical"
-        android:gravity="center"
-        android:padding="24dp">
+        android:paddingStart="22dp"
+        android:paddingTop="18dp"
+        android:paddingEnd="22dp"
+        android:paddingBottom="16dp">
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Gowal"
             android:textColor="#FFFFFF"
-            android:textSize="30sp"
+            android:textSize="28sp"
             android:textStyle="bold" />
 
         <TextView
-            android:layout_width="match_parent"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:layout_marginBottom="24dp"
-            android:text="Le partage ne démarre qu'après votre consentement."
-            android:textAlignment="center"
-            android:textColor="#BAC3D6" />
-
-        <EditText
-            android:id="@+id/server_url"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:hint="Serveur WSS (wss://domaine/ws)"
-            android:inputType="textUri"
-            android:textColor="#FFFFFF"
-            android:textColorHint="#7F8AA3" />
-
-        <EditText
-            android:id="@+id/room_code"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:hint="Code de la salle"
-            android:inputType="textCapCharacters"
-            android:textColor="#FFFFFF"
-            android:textColorHint="#7F8AA3" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <ImageView
-                android:id="@+id/profile_avatar"
-                android:layout_width="64dp"
-                android:layout_height="64dp"
-                android:contentDescription="Photo de profil"
-                android:scaleType="centerCrop"
-                android:background="@drawable/profile_placeholder"
-                android:clipToOutline="true" />
-
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
-                android:layout_weight="1"
-                android:orientation="vertical">
-
-                <EditText
-                    android:id="@+id/profile_name"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:hint="Nom du profil"
-                    android:inputType="textPersonName"
-                    android:maxLength="48"
-                    android:textColor="#FFFFFF"
-                    android:textColorHint="#7F8AA3" />
-
-                <Button
-                    android:id="@+id/select_profile"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Choisir une photo" />
-            </LinearLayout>
-        </LinearLayout>
-
-        <Button
-            android:id="@+id/generate_room"
-            android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:layout_marginTop="12dp"
-            android:text="Générer une nouvelle salle" />
-
-        <CheckBox
-            android:id="@+id/allow_remote_control"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:buttonTint="#8D82FF"
-            android:text="Autoriser le spectateur à piloter ce téléphone"
-            android:textColor="#FFFFFF" />
-
-        <LinearLayout
-            android:id="@+id/controller_profile"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:visibility="gone">
-
-            <ImageView
-                android:id="@+id/controller_avatar"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:background="@drawable/profile_placeholder"
-                android:clipToOutline="true"
-                android:scaleType="centerCrop" />
-
-            <TextView
-                android:id="@+id/controller_profile_name"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
-                android:layout_weight="1"
-                android:textColor="#FFFFFF"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <Button
-            android:id="@+id/accessibility_settings"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Activer l’accessibilité pour le pilotage" />
-
-        <Button
-            android:id="@+id/start_stop"
-            android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:layout_marginTop="12dp"
-            android:text="Partager via Render" />
-
-        <Button
-            android:id="@+id/start_local"
-            android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:layout_marginTop="12dp"
-            android:text="Partager sans Internet (Wi-Fi local)" />
-
-        <EditText
-            android:id="@+id/controller_password"
-            android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:layout_marginTop="12dp"
-            android:hint="Code d’accès Render"
-            android:inputType="textPassword"
-            android:textColor="#FFFFFF"
-            android:textColorHint="#7F8AA3" />
-
-        <Button
-            android:id="@+id/pilot_render"
-            android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:layout_marginTop="8dp"
-            android:enabled="false"
-            android:text="Vérifier et ouvrir Render" />
-
-        <Button
-            android:id="@+id/receive_local"
-            android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:layout_marginTop="8dp"
-            android:text="Recevoir depuis un autre téléphone" />
-
-        <TextView
-            android:id="@+id/status"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:text="Prêt"
-            android:textAlignment="center"
-            android:textColor="#FFFFFF" />
+            android:layout_marginTop="4dp"
+            android:text="Partage d’écran, en toute simplicité"
+            android:textColor="#C4D0EF"
+            android:textSize="14sp" />
     </LinearLayout>
-</ScrollView>
+
+    <HorizontalScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="#121A2D"
+        android:fillViewport="false"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/tab_bar"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:padding="8dp">
+
+            <Button
+                android:id="@+id/tab_home"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:background="@drawable/gowal_tab_bg"
+                android:minWidth="88dp"
+                android:text="Accueil"
+                android:textAllCaps="false"
+                android:textColor="@color/gowal_tab_text" />
+
+            <Button
+                android:id="@+id/tab_share"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:background="@drawable/gowal_tab_bg"
+                android:minWidth="88dp"
+                android:text="Partage"
+                android:textAllCaps="false"
+                android:textColor="@color/gowal_tab_text" />
+
+            <Button
+                android:id="@+id/tab_profile"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:background="@drawable/gowal_tab_bg"
+                android:minWidth="88dp"
+                android:text="Profil"
+                android:textAllCaps="false"
+                android:textColor="@color/gowal_tab_text" />
+
+            <Button
+                android:id="@+id/tab_manual"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:background="@drawable/gowal_tab_bg"
+                android:minWidth="88dp"
+                android:text="Guide"
+                android:textAllCaps="false"
+                android:textColor="@color/gowal_tab_text" />
+
+            <Button
+                android:id="@+id/tab_about"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:background="@drawable/gowal_tab_bg"
+                android:minWidth="88dp"
+                android:text="À propos"
+                android:textAllCaps="false"
+                android:textColor="@color/gowal_tab_text" />
+        </LinearLayout>
+    </HorizontalScrollView>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <include
+            layout="@layout/page_home"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <include
+            layout="@layout/page_share"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+
+        <include
+            layout="@layout/page_profile"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+
+        <include
+            layout="@layout/page_manual"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+
+        <include
+            layout="@layout/page_about"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+    </FrameLayout>
+</LinearLayout>

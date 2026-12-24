@@ -28,10 +28,16 @@ import android.widget.Toast;
 import android.app.AlertDialog;
 import android.content.BroadcastReceiver;
 import android.content.IntentFilter;
+import android.widget.LinearLayout;
+import android.view.Gravity;
 
 import androidx.activity.ComponentActivity;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
+
+import com.google.zxing.BarcodeFormat;
+import com.google.zxing.MultiFormatWriter;
+import com.google.zxing.common.BitMatrix;
 
 import okhttp3.Call;
 import okhttp3.Callback;
@@ -133,6 +139,21 @@ public class MainActivity extends ComponentActivity {
         Button startLocal = findViewById(R.id.start_local);
         startLocalButton = startLocal;
         receiveLocalButton = findViewById(R.id.receive_local);
+        findViewById(R.id.tab_home).setOnClickListener(view -> showPage(R.id.page_home));
+        findViewById(R.id.tab_share).setOnClickListener(view -> showPage(R.id.page_share));
+        findViewById(R.id.tab_profile).setOnClickListener(view -> showPage(R.id.page_profile));
+        findViewById(R.id.tab_manual).setOnClickListener(view -> showPage(R.id.page_manual));
+        findViewById(R.id.tab_about).setOnClickListener(view -> showPage(R.id.page_about));
+        findViewById(R.id.home_open_share).setOnClickListener(
+            view -> showPage(R.id.page_share));
+        findViewById(R.id.home_open_profile).setOnClickListener(
+            view -> showPage(R.id.page_profile));
+        findViewById(R.id.save_profile).setOnClickListener(view -> {
+            saveProfile();
+            TextView profileStatus = findViewById(R.id.profile_status);
+            profileStatus.setText("Profil enregistré uniquement sur cet appareil.");
+            Toast.makeText(this, "Profil Gowal enregistré.", Toast.LENGTH_SHORT).show();
+        });
         profileName = findViewById(R.id.profile_name);
         controllerPassword = findViewById(R.id.controller_password);
         pilotRenderButton = findViewById(R.id.pilot_render);
@@ -241,6 +262,7 @@ public class MainActivity extends ComponentActivity {
             else requestScreenCapture();
         });
         sharing = ScreenShareService.isRunning();
+        showPage(R.id.page_home);
         updateButton();
         if (sharing) status.setText("Partage en cours — code " + roomCode.getText());
     }
@@ -311,16 +333,7 @@ public class MainActivity extends ComponentActivity {
                 String ssid = config.SSID.replace("\"", "");
                 String password = config.preSharedKey == null
                     ? "" : config.preSharedKey.replace("\"", "");
-                new AlertDialog.Builder(MainActivity.this)
-                    .setTitle("Réseau Wi-Fi Gowal")
-                    .setMessage("Sur le deuxième téléphone, rejoins ce réseau Wi-Fi :\n\n"
-                        + "Nom : " + ssid + "\nMot de passe : " + password
-                        + "\n\nCode de salle : " + roomCode.getText()
-                        + "\n\nD'abord, appuie sur Continuer et accepte la capture d'écran. Ensuite, sur le deuxième téléphone, rejoins ce Wi-Fi dans les réglages puis appuie sur Recevoir.\nGarde cette application ouverte pendant le partage.")
-                    .setPositiveButton("Continuer", (dialog, which) -> requestCaptureForLocalMode())
-                    .setNegativeButton("Annuler", (dialog, which) -> closeHotspot())
-                    .setOnCancelListener(dialog -> closeHotspot())
-                    .show();
+                showWifiQrDialog(ssid, password);
             }
 
             @Override
@@ -556,6 +569,80 @@ public class MainActivity extends ComponentActivity {
         }
         hotspotCallback = null;
         pendingLocalMode = false;
+    }
+
+    private void showPage(int pageId) {
+        int[] pages = {
+            R.id.page_home, R.id.page_share, R.id.page_profile,
+            R.id.page_manual, R.id.page_about
+        };
+        int[] tabs = {
+            R.id.tab_home, R.id.tab_share, R.id.tab_profile,
+            R.id.tab_manual, R.id.tab_about
+        };
+        for (int i = 0; i < pages.length; i++) {
+            boolean selected = pages[i] == pageId;
+            findViewById(pages[i]).setVisibility(
+                selected ? android.view.View.VISIBLE : android.view.View.GONE);
+            findViewById(tabs[i]).setSelected(selected);
+        }
+    }
+
+    private void showWifiQrDialog(String ssid, String password) {
+        String type = password.isEmpty() ? "nopass" : "WPA";
+        String contents = "WIFI:T:" + type + ";S:" + escapeWifiValue(ssid) +
+            ";P:" + escapeWifiValue(password) + ";;";
+        try {
+            BitMatrix matrix = new MultiFormatWriter().encode(
+                contents, BarcodeFormat.QR_CODE, 640, 640);
+            Bitmap bitmap = Bitmap.createBitmap(640, 640, Bitmap.Config.ARGB_8888);
+            for (int x = 0; x < 640; x++) {
+                for (int y = 0; y < 640; y++) {
+                    bitmap.setPixel(x, y, matrix.get(x, y) ? 0xFF101828 : 0xFFFFFFFF);
+                }
+            }
+            LinearLayout content = new LinearLayout(this);
+            content.setOrientation(LinearLayout.VERTICAL);
+            content.setPadding(24, 8, 24, 0);
+
+            TextView details = new TextView(this);
+            details.setText("Scanne ce QR Wi-Fi avec le téléphone contrôleur, ou connecte-toi manuellement.\n\n"
+                + "Réseau : " + ssid + "\nMot de passe : " +
+                (password.isEmpty() ? "aucun" : password) +
+                "\nCode de salle : " + roomCode.getText());
+            content.addView(details);
+
+            ImageView qrImage = new ImageView(this);
+            qrImage.setImageBitmap(bitmap);
+            qrImage.setContentDescription("Code QR de connexion au réseau Wi-Fi Gowal");
+            qrImage.setBackgroundResource(R.drawable.gowal_qr_bg);
+            qrImage.setPadding(8, 8, 8, 8);
+            qrImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            int imageSize = (int) (240 * getResources().getDisplayMetrics().density);
+            LinearLayout.LayoutParams imageParams =
+                new LinearLayout.LayoutParams(imageSize, imageSize);
+            imageParams.gravity = Gravity.CENTER_HORIZONTAL;
+            imageParams.topMargin = (int) (12 * getResources().getDisplayMetrics().density);
+            content.addView(qrImage, imageParams);
+
+            new AlertDialog.Builder(this)
+                .setTitle("Connexion Wi-Fi Gowal")
+                .setView(content)
+                .setPositiveButton("Continuer", (dialog, which) -> requestCaptureForLocalMode())
+                .setNegativeButton("Annuler", (dialog, which) -> closeHotspot())
+                .setOnCancelListener(dialog -> closeHotspot())
+                .show();
+        } catch (com.google.zxing.WriterException exception) {
+            status.setText("Impossible de générer le QR Wi-Fi.");
+            closeHotspot();
+        }
+    }
+
+    private String escapeWifiValue(String value) {
+        return value.replace("\\", "\\\\")
+            .replace(";", "\\;")
+            .replace(",", "\\,")
+            .replace(":", "\\:");
     }
 
     private String createRoomCode() {

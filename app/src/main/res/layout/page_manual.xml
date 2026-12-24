@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/page_manual"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="22dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Manuel d’utilisation"
+            android:textColor="#FFFFFF"
+            android:textSize="24sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/gowal_card_bg"
+            android:lineSpacingExtra="6dp"
+            android:padding="16dp"
+            android:text="WI-FI LOCAL — Sans Internet&#10;1. Sur le téléphone hôte, ouvre Partage et choisis « Partager en Wi-Fi local ».&#10;2. Scanne le QR Wi-Fi avec le téléphone contrôleur ou connecte-le manuellement au réseau affiché. Note le code de salle.&#10;3. Sur le contrôleur, choisis « Recevoir depuis un autre téléphone », puis saisis l’adresse IP de l’hôte et le code de salle.&#10;&#10;RENDER — Par Internet&#10;1. Sur l’hôte, saisis l’adresse WSS et le code de salle, puis démarre « Partager via Render » et accepte la capture d’écran.&#10;2. Sur le contrôleur, saisis l’adresse du même serveur et le code de salle dans Partage. Entre le code contrôleur et appuie sur « Vérifier et ouvrir le spectateur ».&#10;3. Le serveur vérifie le code et remet un ticket temporaire à l’application. Le code n’est pas intégré dans l’APK.&#10;&#10;PILOTAGE DISTANT&#10;Le pilotage est facultatif. L’hôte doit l’autoriser et activer le service d’accessibilité Gowal. L’hôte peut arrêter le partage depuis l’application ou la notification.&#10;&#10;PROFIL ET CONFIDENTIALITÉ&#10;Le nom et la photo sont enregistrés sur cet appareil et envoyés au correspondant pendant la connexion. Ne partage le code de salle qu’avec une personne de confiance."
+            android:textColor="#D3DCF0"
+            android:textSize="16sp" />
+    </LinearLayout>
+</ScrollView>
